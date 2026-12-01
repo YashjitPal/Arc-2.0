@@ -40,11 +40,10 @@
   }
 }
 
-/* First, ensure the browserStack can act as a positioning container */
+/* First, ensure the browserStack can act as a positioning container
+   without forcing 3D layer isolation over <browser> (preserves HDR overlays). */
 .browserStack {
   position: relative !important;
-  transform: translateZ(0);
-  will-change: auto;
 }
 
 /* Now, create the loading bar inside it when the window is loading */
