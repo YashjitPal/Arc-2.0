@@ -10,12 +10,15 @@
   ) !important;
 }
 
-/* Website background tint */
-browser {
-  background: var(
-    --arc-website-tint,
-    light-dark(rgb(255 255 255 / 5%), rgb(0 0 0 / 5%))
-  ) !important;
+/* Website background tint (only when transparent browser mode is enabled,
+   so opaque webviews keep HDR hardware video overlay promotion intact) */
+@media (-moz-pref("browser.tabs.allow_transparent_browser")) {
+  browser {
+    background: var(
+      --arc-website-tint,
+      light-dark(rgb(255 255 255 / 5%), rgb(0 0 0 / 5%))
+    ) !important;
+  }
 }
 
 browser[arc-inverted="true"] {
