@@ -1369,6 +1369,54 @@
   }
 
   /**
+   * True if the user is currently viewing this Glance unit (parent or child is the selected tab).
+   */
+  function isGlanceUnitInUse(tab) {
+    const selected = window.gBrowser?.selectedTab;
+    if (!selected) return false;
+    const peers = getGlancePeers(tab) || [tab];
+    return peers.includes(selected);
+  }
+
+  function debugLifecycle(tab, msg) {
+    try {
+      if (!Services.prefs.getBoolPref("arc.debug.lifecycle", false)) return;
+    } catch (e) {
+      return;
+    }
+    const kind = tab?.hasAttribute?.("zen-glance-tab")
+      ? " (glance)"
+      : tab?.hasAttribute?.("glance-id")
+        ? " (glance parent)"
+        : "";
+    console.log(`[Arc-2.0][lifecycle] "${tab?.label}"${kind}: ${msg}`);
+  }
+
+  /**
+   * Discard a tab. Works with both the new Tabbrowser API
+   * discardBrowser(tab, { forceDiscard, renderDiscarded, skipOnClose }) and the
+   * legacy discardBrowser(tab, aForceDiscard) (the options object is truthy there).
+   */
+  function discardTabNow(tab) {
+    const gb = window.gBrowser;
+    if (!gb || !tab || tab.closing || !tab.isConnected) return false;
+    if (tab === gb.selectedTab) return false;
+    // Zen can leave a stale `visuallyselected` on a Glance parent; clear it so
+    // the unloaded tab does not render as selected.
+    if (tab.hasAttribute("glance-id") && tab.hasAttribute("visuallyselected")) {
+      try {
+        tab._visuallySelected = false;
+      } catch (e) {}
+    }
+    const res = gb.discardBrowser(tab, {
+      forceDiscard: true,
+      renderDiscarded: true,
+      skipOnClose: true,
+    });
+    return res !== false;
+  }
+
+  /**
    * A "unit" is a set of tabs that must be treated together: a tab, its
    * Split-View panes, and any Glance parent/child of those tabs.
    */
@@ -1440,12 +1488,15 @@
     //    `visuallyselected`, `multiselected`, or `splitView` properties after Space switch,
     //    so we only treat those as active protection if the tab is in the current Space.)
     if (isTabInActiveSpace(tab)) {
+      const staleGlanceSelection =
+        tab.hasAttribute("glance-id") && !isGlanceUnitInUse(tab);
       if (
-        tab.visuallySelected ||
-        tab.multiselected ||
-        tab.hasAttribute("visuallyselected") ||
-        tab.hasAttribute("multiselected")
+        !staleGlanceSelection &&
+        (tab.visuallySelected || tab.hasAttribute("visuallyselected"))
       ) {
+        return true;
+      }
+      if (tab.multiselected || tab.hasAttribute("multiselected")) {
         return true;
       }
       if (
@@ -1653,7 +1704,12 @@
     for (let i = 0; i < tabList.length; i++) {
       const tab = tabList[i];
       if (handled.has(tab)) continue;
-      if (isProtectedTab(tab)) continue;
+      if (isProtectedTab(tab)) {
+        if (tab.hasAttribute?.("glance-id")) {
+          debugLifecycle(tab, "skipped: protected");
+        }
+        continue;
+      }
 
       // Glance parent/child and Split-View panes are handled as one unit
       const unit = getUnitTabs(tab);
@@ -1693,6 +1749,7 @@
               (t) => t !== tab && (isProtectedTab(t) || !isTabDiscarded(t)),
             )
           ) {
+            debugLifecycle(tab, "clean skipped: unit member loaded/protected");
             continue;
           }
 
@@ -1775,15 +1832,30 @@
         // LOADED TAB: Skipped by Auto-Clean, Target for Auto-Unload
         // ====================================================================
         if (unloadMs > 0) {
-          if (pinnedOrEssential && !allowUnloadPinned) {
+          if (
+            (pinnedOrEssential || (isUnit && unit.some(isPinnedOrEssential))) &&
+            !allowUnloadPinned
+          ) {
             continue;
           }
           if (members.some((t) => isHalted(t, HALT_UNLOAD_KEY))) {
+            for (const t of members) handled.add(t);
+            continue;
+          }
+          // A unit unloads together; if another member is protected (media, PiP, sharing...), wait.
+          if (
+            isUnit &&
+            unit.some(
+              (t) => t !== tab && !isTabDiscarded(t) && isProtectedTab(t),
+            )
+          ) {
+            for (const t of members) handled.add(t);
+            debugLifecycle(tab, "unload skipped: unit member protected");
             continue;
           }
 
           let lastActive = 0;
-          for (const t of isUnit ? unit : [tab]) {
+          for (const t of members) {
             lastActive = Math.max(
               lastActive,
               t.lastAccessed || 0,
@@ -1801,26 +1873,42 @@
           const inactiveDuration = now - effectiveInactiveStart;
 
           if (inactiveDuration >= unloadMs) {
-            try {
-              const kind = pinnedOrEssential ? "pinned/essential" : "regular";
-              console.log(
-                `[Arc-2.0] Auto-unloading inactive ${kind} tab: "${tab.label}" (inactive for ${Math.round(inactiveDuration / 1000)}s)`,
+            const kind = pinnedOrEssential ? "pinned/essential" : "regular";
+            console.log(
+              `[Arc-2.0] Auto-unloading inactive ${kind} tab${isUnit ? ` (+${unit.length - 1} glance/split)` : ""}: "${tab.label}" (inactive for ${Math.round(inactiveDuration / 1000)}s)`,
+            );
+            // Glance tabs first, then their parent / remaining panes
+            const targets = members
+              .filter((t) => !t.closing && t.isConnected && !isTabDiscarded(t))
+              .sort(
+                (a, b) =>
+                  b.hasAttribute("zen-glance-tab") -
+                  a.hasAttribute("zen-glance-tab"),
               );
-              const didDiscard = window.gBrowser.discardBrowser(tab, true);
-              if (didDiscard !== false) {
-                setTabUnloadedAt(tab, now);
-
-                // Now that it is unloaded, if Auto-Clean is active, schedule for cleanMs
-                if (cleanMs > 0 && (!pinnedOrEssential || allowCleanPinned)) {
-                  if (cleanMs < nextWakeupMs) {
-                    nextWakeupMs = cleanMs;
-                  }
+            let anyDiscarded = false;
+            for (const t of targets) {
+              try {
+                if (discardTabNow(t)) {
+                  setTabUnloadedAt(t, now);
+                  anyDiscarded = true;
+                } else {
+                  debugLifecycle(t, "discardBrowser refused");
                 }
+              } catch (e) {
+                console.warn("[Arc-2.0] Auto-unload error:", e);
               }
-            } catch (e) {
-              console.warn("[Arc-2.0] Auto-unload error:", e);
+            }
+            for (const t of members) handled.add(t);
+            if (
+              anyDiscarded &&
+              cleanMs > 0 &&
+              (!pinnedOrEssential || allowCleanPinned) &&
+              cleanMs < nextWakeupMs
+            ) {
+              nextWakeupMs = cleanMs;
             }
           } else {
+            for (const t of members) handled.add(t);
             const remainingUnload = unloadMs - inactiveDuration;
             if (remainingUnload < nextWakeupMs) {
               nextWakeupMs = remainingUnload;
@@ -1832,6 +1920,7 @@
 
     // Schedule the exact next wakeup without periodic polling
     if (nextWakeupMs !== Infinity) {
+      if (gSchedulerTimer) clearTimeout(gSchedulerTimer);
       const sleepTime = Math.max(250, Math.min(nextWakeupMs, MAX_TIMEOUT_MS));
       gSchedulerTimer = setTimeout(checkTabsLifecycle, sleepTime);
     }
