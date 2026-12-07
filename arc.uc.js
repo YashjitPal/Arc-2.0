@@ -990,17 +990,19 @@
    styling (such as betterpdf.css floating glass toolbar, rounded corners, and blurs).
    Auto-creating both `userChrome.css` and `userContent.css` ensures Arc-2.0 remains
    fully functional regardless of future browser updates or mod loader changes.
-   Furthermore, Arc-2.0 relies on specific Gecko preferences for translucency
+   Furthermore, Arc-2.0 relies on specific Gecko preferences for squircles
    and window appearance.
    This module ensures:
-   1. `browser.tabs.allow_transparent_browser` is enabled (true) for translucency.
-   2. `layout.css.corner-shape.enabled` is disabled (false) so custom border radius applies.
-   3. `widget.windows.pip-decorations.enabled` is enabled (true) for PiP rounded corners.
+   1. `layout.css.corner-shape.enabled` is disabled (false) so custom border radius applies.
+   2. `widget.windows.pip-decorations.enabled` is enabled (true) for PiP rounded corners.
+   3. `browser.tabs.fadeOutUnloadedTabs` is enabled (true).
    4. `toolkit.legacyUserProfileCustomizations.stylesheets` is enabled.
    5. `<profile>/chrome/userChrome.css` automatically exists and imports Arc-2.0.
    6. `<profile>/chrome/userContent.css` automatically exists and imports Arc-2.0.
    7. Arc-2.0's userContent.css is dynamically registered via nsIStyleSheetService
       so styles apply immediately to all content and PDF viewer pages.
+   Note: `browser.tabs.allow_transparent_browser` is left opt-in via Mod Settings
+   because forcing transparent browser surfaces breaks WebRender HDR video overlays.
    ========================================================================== */
 (function () {
   "use strict";
@@ -1009,7 +1011,6 @@
     // 1. Configure initial Arc-2.0 recommended preferences
     const arcInitPref = "arc.theme.initialized-defaults";
     if (!Services.prefs.getBoolPref(arcInitPref, false)) {
-      Services.prefs.setBoolPref("browser.tabs.allow_transparent_browser", true);
       Services.prefs.setBoolPref("layout.css.corner-shape.enabled", false);
       Services.prefs.setBoolPref("widget.windows.pip-decorations.enabled", true);
       Services.prefs.setBoolPref("browser.tabs.fadeOutUnloadedTabs", true);

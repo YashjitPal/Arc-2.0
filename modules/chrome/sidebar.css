@@ -591,7 +591,7 @@ scrollbox {
   }
 */
 
-  findbar:not[hidden] {
+  findbar:not([hidden]) {
     visibility: visible !important;
     animation: findbar-show-animation 0.3s ease-out forwards !important;
   }
@@ -601,6 +601,7 @@ scrollbox {
     transform: scale(0.95) !important;
     pointer-events: none !important;
     visibility: hidden !important;
+    backdrop-filter: none !important;
     transition:
       opacity 0.2s ease,
       transform 0.2s ease,

@@ -106,22 +106,17 @@ unified-extensions-item.toolbaritem-combined-buttons,
   margin: 0 !important;
 }
 */
-/* Content window / Webview border radius in all states (normal, compact, maximized, etc.) */
+/* Content window / Webview border radius in all states (normal, compact, maximized, etc.)
+   Apply only to the outer wrappers; avoid forcing border-radius + transitions directly onto
+   #tabbrowser-tabbox, #tabbrowser-tabpanels, and .browserContainer so WebRender DComp
+   video overlays (HDR) are not blocked by nested rounded clips. */
 :root:not([inDOMFullscreen="true"]) {
   #zen-appcontent-wrapper,
   #zen-tabbox-wrapper,
-  #tabbrowser-tabbox,
-  #tabbrowser-tabpanels,
   #tabbrowser-tabpanels > .browserSidebarContainer,
-  .browserSidebarContainer:not([is-zen-split="true"]),
-  .browserSidebarContainer:not([is-zen-split="true"]) .browserContainer {
+  .browserSidebarContainer:not([is-zen-split="true"]) {
     border-radius: var(--arc-border-radius, 12px) !important;
   }
-}
-
-:root:not([inDOMFullscreen="true"]) #tabbrowser-tabpanels > * {
-  border-radius: inherit !important;
-  transition: border-radius 0.18s linear !important;
 }
 
 :root[inDOMFullscreen="true"] #tabbrowser-tabpanels,
