@@ -124,3 +124,20 @@ groupbox {
 body:has(#viewer.pdfViewer, #json-scrolling-panel) {
   background-color: transparent !important;
 }
+
+@-moz-document url-prefix("about:addons"),
+  url-prefix("chrome://mozapps/content/extensions/aboutaddons.html") {
+  html,
+  body,
+  #page-header,
+  #page-header .sticky-container,
+  #page-header .main-search,
+  #page-header .main-heading {
+    background: transparent !important;
+    background-color: transparent !important;
+  }
+
+  #page-header .sticky-container {
+    position: static !important;
+  }
+}

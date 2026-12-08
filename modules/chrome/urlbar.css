@@ -196,8 +196,8 @@
   box-shadow: 0 20px 40px rgb(0 0 0 / 50%);
   border-radius: var(--arc-border-radius, 12px) !important;
   overflow: hidden !important;
-  backdrop-filter: var(--arc-backdrop-underlay)
-    blur(var(--arc-urlbar-blur, 25px))
+  backdrop-filter: blur(var(--arc-urlbar-blur, 25px))
+    var(--arc-backdrop-underlay)
     saturate(var(--arc-urlbar-saturate, 1))
     contrast(var(--arc-urlbar-contrast, 1)) !important;
 }
@@ -387,8 +387,8 @@
     box-shadow: 0 20px 40px rgb(0 0 0 / 50%);
     border-radius: var(--arc-border-radius, 12px) !important;
     overflow: hidden !important;
-    backdrop-filter: var(--arc-backdrop-underlay)
-      blur(var(--arc-urlbar-blur, 25px))
+    backdrop-filter: blur(var(--arc-urlbar-blur, 25px))
+      var(--arc-backdrop-underlay)
       saturate(var(--arc-urlbar-saturate, 1))
       contrast(var(--arc-urlbar-contrast, 1)) !important;
   }
@@ -504,8 +504,8 @@
       z-index: 100 !important;
       transform-origin: center !important;
       border: none !important;
-      backdrop-filter: var(--arc-backdrop-underlay)
-        blur(var(--arc-urlbar-blur, 25px))
+      backdrop-filter: blur(var(--arc-urlbar-blur, 25px))
+        var(--arc-backdrop-underlay)
         saturate(var(--arc-urlbar-saturate, 1)) contrast(var(--arc-urlbar-contrast, 1)) !important;
       box-shadow:
         0 10px 20px rgb(0 0 0 / 10%),
@@ -618,8 +618,8 @@
         box-shadow:
           8px 5px 125px 0 rgb(0 0 0 / 50%),
           0 30px 50px #00000069 !important;
-        backdrop-filter: var(--arc-backdrop-underlay)
-          blur(5rem) saturate(190%) contrast(95%) brightness(69%) !important;
+        backdrop-filter: blur(5rem) var(--arc-backdrop-underlay)
+          saturate(190%) contrast(95%) brightness(69%) !important;
         padding: 0.5em 0 !important;
         border-radius: 18px !important;
         transition:

@@ -32,12 +32,10 @@ their author(s) have been provided above the used code.
 @keyframes pdfjs-appear {
   from {
     opacity: 0;
-    filter: blur(5px);
   }
 
   to {
     opacity: 1;
-    filter: blur(0);
   }
 }
 
@@ -45,13 +43,11 @@ their author(s) have been provided above the used code.
   0% {
     opacity: 0;
     margin-top: -10px;
-    filter: blur(5px);
   }
 
   100% {
     opacity: 1;
     margin-top: 0;
-    filter: blur(0);
   }
 }
 
@@ -69,6 +65,12 @@ their author(s) have been provided above the used code.
 
 @media not (-moz-pref("natsumi.pdfjs.disabled")) {
   html[mozdisallowselectionprint] {
+    --arc-pdf-gap: 8px;
+    --arc-pdf-toolbar-height: calc(var(--toolbar-height) + 10px);
+    --arc-pdf-edge-shade: rgb(255 255 255 / 100%);
+    @media (prefers-color-scheme: dark) {
+      --arc-pdf-edge-shade: rgb(0 0 0 / 100%);
+    }
     --natsumi-colors-border: color-mix(
         in srgb,
         var(--natsumi-colors-secondary) 80%,
@@ -109,7 +111,7 @@ their author(s) have been provided above the used code.
 
         #viewer > .page:first-of-type,
         #viewer .spread:first-of-type .page {
-          margin-top: 43px !important;
+          margin-top: 46px !important;
           transition: margin-top 0.3s ease;
         }
       }
@@ -123,7 +125,6 @@ their author(s) have been provided above the used code.
         }
       }
 
-      #toolbarContainer,
       #sidebarContainer {
         background: var(
           --arc-findbar-bg,
@@ -137,27 +138,46 @@ their author(s) have been provided above the used code.
 
       #toolbarContainer {
         position: relative !important;
-        top: 5px !important;
-        left: 50% !important;
-        transform: translate(-50%, 0);
-        width: 99% !important;
+        top: var(--arc-pdf-gap) !important;
+        left: auto !important;
+        margin-inline: auto !important;
+        transform: none !important;
+        width: calc(100% - (var(--arc-pdf-gap) * 2)) !important;
         /* max-width: min(var(--natsumi-pdfjs-topbar-max-width), calc(100% - 10px)) !important; */
         border-radius: var(--arc-border-radius, 12px) !important;
         padding-top: 5px !important;
         padding-bottom: 5px !important;
-        height: calc(var(--toolbar-height) + 10px) !important;
-        border: 1px solid rgb(20 20 20 / 20%) !important;
-        box-shadow: 0 0 var(--natsumi-glass-shadow-size)
-          var(--natsumi-glass-shadow-color) !important;
-        animation: pdfjs-appear 0.3s ease;
-        overflow: hidden !important;
+        height: var(--arc-pdf-toolbar-height) !important;
+        background: transparent !important;
+        backdrop-filter: none !important;
+        border: none !important;
+        box-shadow: none !important;
+        animation: none !important;
+        overflow: visible !important;
+        transition:
+          top 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+          opacity 0.22s ease !important;
 
-        @media (prefers-color-scheme: dark) {
-          border-color: rgb(235 235 235 / 30%) !important;
-        }
-
-        &:has(#loadingBar.hidden) {
-          overflow: visible !important;
+        &::before {
+          content: "" !important;
+          position: absolute !important;
+          inset: 0 !important;
+          z-index: -1 !important;
+          pointer-events: none !important;
+          box-sizing: border-box !important;
+          background: var(
+            --arc-findbar-bg,
+            light-dark(rgb(255 255 255 / 50%), rgb(0 0 0 / 50%))
+          ) !important;
+          backdrop-filter: blur(var(--arc-findbar-blur, 10px))
+            saturate(var(--arc-findbar-saturate, 1))
+            contrast(var(--arc-findbar-contrast, 1)) !important;
+          border-radius: var(--arc-border-radius, 12px) !important;
+          border: none !important;
+          box-shadow:
+            0 4px 14px rgb(0 0 0 / 60%),
+            inset 0 0 calc(var(--arc-findbar-blur, 10px) * 2) 0 var(--arc-pdf-edge-shade) !important;
+          animation: pdfjs-appear 0.3s ease;
         }
 
         #toolbarViewer {
@@ -167,8 +187,8 @@ their author(s) have been provided above the used code.
 
         .doorHangerRight {
           padding: 5px !important;
-          top: 40px !important;
-          right: -7px !important;
+          top: calc(100% + 5px + var(--arc-pdf-gap)) !important;
+          right: calc(-1 * (5px + var(--toolbar-horizontal-padding, 1px))) !important;
           background: var(
             --arc-findbar-bg,
             light-dark(rgb(255 255 255 / 50%), rgb(0 0 0 / 50%))
@@ -177,17 +197,19 @@ their author(s) have been provided above the used code.
             saturate(var(--arc-findbar-saturate, 1))
             contrast(var(--arc-findbar-contrast, 1)) !important;
           border-radius: var(--arc-border-radius, 12px) !important;
-          border: 1px solid rgb(20 20 20 / 20%) !important;
-          box-shadow: 0 0 var(--natsumi-glass-shadow-size)
-            var(--natsumi-glass-shadow-color) !important;
+          border: none !important;
+          box-shadow:
+            0 4px 14px rgb(0 0 0 / 60%),
+            inset 0 0 calc(var(--arc-findbar-blur, 10px) * 2) 0 var(--arc-pdf-edge-shade) !important;
           animation: secondary-appear 0.3s ease;
+
+          #secondaryToolbarButtonContainer {
+            background: transparent !important;
+            background-color: transparent !important;
+          }
 
           &.hidden {
             animation: none !important;
-          }
-
-          @media (prefers-color-scheme: dark) {
-            border-color: rgb(235 235 235 / 30%) !important;
           }
 
           &::before,
@@ -209,6 +231,9 @@ their author(s) have been provided above the used code.
           top: unset !important;
           bottom: 0 !important;
           border: none !important;
+          border-radius: 0 0 var(--arc-border-radius, 12px)
+            var(--arc-border-radius, 12px) !important;
+          overflow: hidden !important;
 
           .progress {
             background-color: var(--natsumi-primary-color) !important;
@@ -226,9 +251,10 @@ their author(s) have been provided above the used code.
           left 0.2s ease,
           opacity 0.2s ease,
           filter 0.2s ease !important;
-        border: 1px solid rgb(20 20 20 / 20%) !important;
-        box-shadow: 0 0 var(--natsumi-glass-shadow-size)
-          var(--natsumi-glass-shadow-color) !important;
+        border: none !important;
+        box-shadow:
+          0 4px 14px rgb(0 0 0 / 60%),
+          inset 0 0 calc(var(--arc-findbar-blur, 10px) * 2) 0 var(--arc-pdf-edge-shade) !important;
         filter: blur(5px);
 
         /* Force transparent inner backgrounds so backdrop-filter shows through */
@@ -236,10 +262,6 @@ their author(s) have been provided above the used code.
         --sidebar-narrow-bg-color: transparent !important;
         --sidebar-toolbar-bg-color: transparent !important;
         background-color: transparent !important;
-
-        @media (prefers-color-scheme: dark) {
-          border-color: rgb(235 235 235 / 30%) !important;
-        }
 
         #toolbarSidebar {
           background: transparent !important;
@@ -323,18 +345,22 @@ their author(s) have been provided above the used code.
         backdrop-filter: blur(var(--arc-findbar-blur, 10px))
           saturate(var(--arc-findbar-saturate, 1))
           contrast(var(--arc-findbar-contrast, 1)) !important;
-        border: 1px solid rgb(20 20 20 / 20%) !important;
-        box-shadow: 0 0 var(--natsumi-glass-shadow-size)
-          var(--natsumi-glass-shadow-color) !important;
+        border: none !important;
+        box-shadow:
+          0 4px 14px rgb(0 0 0 / 60%),
+          inset 0 0 calc(var(--arc-findbar-blur, 10px) * 2) 0 var(--arc-pdf-edge-shade) !important;
         --sidebar-border-radius: var(--arc-border-radius, 12px) !important;
+        --sidebar-block-padding: var(--arc-pdf-gap) !important;
         border-radius: var(--arc-border-radius, 12px) !important;
         overflow: hidden !important;
-        height: calc(100vh - var(--toolbar-height) - 45px) !important;
-        max-height: calc(100vh - var(--toolbar-height) - 45px) !important;
-
-        @media (prefers-color-scheme: dark) {
-          border-color: rgb(235 235 235 / 30%) !important;
-        }
+        height: calc(
+          100vh - var(--arc-pdf-toolbar-height) - var(--pfn-bar-height, 0px) -
+            (var(--arc-pdf-gap) * 3)
+        ) !important;
+        max-height: calc(
+          100vh - var(--arc-pdf-toolbar-height) - var(--pfn-bar-height, 0px) -
+            (var(--arc-pdf-gap) * 3)
+        ) !important;
 
         /* Force transparent backgrounds so backdrop blur shows through */
         --sidebar-bg-color: transparent !important;
@@ -342,7 +368,9 @@ their author(s) have been provided above the used code.
         --sidebar-toolbar-bg-color: transparent !important;
         --header-bg: transparent !important;
         --header-shadow: none !important;
-        --sidebar-backdrop-filter: none !important;
+        --sidebar-backdrop-filter: blur(var(--arc-findbar-blur, 10px))
+          saturate(var(--arc-findbar-saturate, 1))
+          contrast(var(--arc-findbar-contrast, 1)) !important;
 
         #viewsManagerHeader,
         #viewsManagerTitle,
@@ -369,6 +397,20 @@ their author(s) have been provided above the used code.
         }
       }
 
+      #viewsManager {
+        inset-block-start: calc(
+          100% + var(--pfn-bar-height, 0px) + var(--arc-pdf-gap)
+        ) !important;
+        inset-inline-start: calc(
+          -1 * var(--viewsManager-width, var(--sidebar-width, 230px)) -
+            var(--arc-pdf-gap) - 1px
+        );
+      }
+
+      #outerContainer.viewsManagerOpen #viewsManager {
+        inset-inline-start: 0 !important;
+      }
+
       #editorCommentsSidebar {
         background: var(
           --arc-findbar-bg,
@@ -378,16 +420,12 @@ their author(s) have been provided above the used code.
           saturate(var(--arc-findbar-saturate, 1))
           contrast(var(--arc-findbar-contrast, 1)) !important;
         border-radius: var(--arc-border-radius, 12px) !important;
-        border: 1px solid rgb(20 20 20 / 20%) !important;
-        box-shadow: 0 0 var(--natsumi-glass-shadow-size)
-          var(--natsumi-glass-shadow-color) !important;
-
-        @media (prefers-color-scheme: dark) {
-          border-color: rgb(235 235 235 / 30%) !important;
-        }
+        border: none !important;
+        box-shadow:
+          0 4px 14px rgb(0 0 0 / 60%),
+          inset 0 0 calc(var(--arc-findbar-blur, 10px) * 2) 0 var(--arc-pdf-edge-shade) !important;
 
         --sidebar-bg-color: transparent !important;
-        background-color: transparent !important;
 
         #editorCommentsSidebarHeader,
         #editorCommentsSidebarListContainer,
@@ -486,13 +524,10 @@ their author(s) have been provided above the used code.
           saturate(var(--arc-findbar-saturate, 1))
           contrast(var(--arc-findbar-contrast, 1)) !important;
         border-radius: var(--arc-border-radius, 12px) !important;
-        border: 1px solid rgb(20 20 20 / 20%) !important;
-        box-shadow: 0 0 var(--natsumi-glass-shadow-size)
-          var(--natsumi-glass-shadow-color) !important;
-
-        @media (prefers-color-scheme: dark) {
-          border-color: rgb(235 235 235 / 30%) !important;
-        }
+        border: none !important;
+        box-shadow:
+          0 4px 14px rgb(0 0 0 / 60%),
+          inset 0 0 calc(var(--arc-findbar-blur, 10px) * 2) 0 var(--arc-pdf-edge-shade) !important;
 
         &:is([open]) {
           animation: properties-appear 0.3s ease !important;
@@ -508,57 +543,6 @@ their author(s) have been provided above the used code.
         }
       }
 
-      /* Compact Mode for PDF Toolbar doesn't work after Firefox 150 update removed Pseudo BG support. */
-      /* PLease do create a PR to Arc2.0 if a solution is found to retain this feature. */
-      /* Compact mode 
-
-      @media (-moz-pref("natsumi.pdfjs.compact")) {
-        .toolbar {
-          #toolbarContainer {
-            opacity: 0 !important;
-            pointer-events: none;
-            top: -5px !important;
-            transition:
-              opacity 0.3s ease,
-              top 0.3s ease,
-              filter 0.3s ease;
-            filter: blur(5px);
-          }
-
-          &:hover,
-          &:has(.toolbarButton:not(#sidebarToggleButton)[aria-expanded="true"]),
-          &:has(input:focus),
-          &:has(select:focus) {
-            height: 52px;
-
-            #toolbarContainer {
-              top: 5px !important;
-              opacity: 1 !important;
-              pointer-events: auto;
-              filter: blur(0);
-            }
-          }
-        }
-
-        .toolbar:has(#sidebarToggleButton[aria-expanded="true"]) {
-          height: 52px;
-
-          #toolbarContainer {
-            top: 5px !important;
-            opacity: 1 !important;
-            pointer-events: auto;
-            filter: blur(0);
-          }
-        }
-
-        &:has(#sidebarToggleButton:not([aria-expanded="true"])) {
-          #viewer > .page:first-of-type,
-          #viewer .spread:first-of-type .page {
-            margin-top: 0 !important;
-          }
-        }
-      }
-*/
       /* Topbar buttons */
 
       #previous::before {
@@ -708,5 +692,64 @@ their author(s) have been provided above the used code.
         .toolbarButton[aria-checked="true"]::before {
         mask-image: url("chrome://browser/skin/zen-icons/checkmark.svg") !important;
       }
+  }
+
+  /* Compact PDF Mode (toggled per-tab with Alt+P) */
+  html[mozdisallowselectionprint][data-arc-pdf-compact="true"] .toolbar {
+    height: 28px !important;
+  }
+
+  html[mozdisallowselectionprint][data-arc-pdf-compact="true"]
+    #outerContainer:not(.viewsManagerOpen, .sidebarOpen)
+    .toolbar:hover {
+    height: calc(
+      var(--arc-pdf-toolbar-height) + (var(--arc-pdf-gap) * 2)
+    ) !important;
+  }
+
+  html[mozdisallowselectionprint][data-arc-pdf-compact="true"]
+    #outerContainer:not(.viewsManagerOpen, .sidebarOpen)
+    #mainContainer:not(:has(.toolbar:hover)):not(
+      :has(#secondaryToolbar:not(.hidden))
+    ):not(:has(.editorParamsToolbar:not(.hidden))):not(
+      :has(#toolbarViewer input:focus)
+    ):not(:has(#toolbarViewer select:focus))::before {
+    top: calc(
+      -1 * (var(--arc-pdf-toolbar-height) + var(--arc-pdf-gap) + 18px)
+    ) !important;
+    opacity: 0 !important;
+  }
+
+  html[mozdisallowselectionprint][data-arc-pdf-compact="true"]
+    #outerContainer:not(.viewsManagerOpen, .sidebarOpen)
+    .toolbar:not(:hover):not(:has(#secondaryToolbar:not(.hidden))):not(
+      :has(.editorParamsToolbar:not(.hidden))
+    ):not(:has(#toolbarViewer input:focus)):not(
+      :has(#toolbarViewer select:focus)
+    )
+    #toolbarContainer {
+    top: calc(
+      -1 * (var(--arc-pdf-toolbar-height) + var(--arc-pdf-gap) + 18px)
+    ) !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+
+  html[mozdisallowselectionprint][data-arc-pdf-compact="true"]
+    #outerContainer:not(.viewsManagerOpen, .sidebarOpen):not(
+      :has(#secondaryToolbar:not(.hidden))
+    )
+    #viewerContainer
+    #viewer
+    > .page:first-of-type,
+  html[mozdisallowselectionprint][data-arc-pdf-compact="true"]
+    #outerContainer:not(.viewsManagerOpen, .sidebarOpen):not(
+      :has(#secondaryToolbar:not(.hidden))
+    )
+    #viewerContainer
+    #viewer
+    .spread:first-of-type
+    .page {
+    margin-top: var(--arc-pdf-gap) !important;
   }
 }

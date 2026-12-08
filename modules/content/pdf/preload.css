@@ -125,7 +125,7 @@ Edit the natsumi-config.css file instead.
     --natsumi-glass-shadow-color: color-mix(
       in srgb,
       var(--natsumi-colors-secondary) var(--natsumi-glass-shadow-opacity),
-      white
+      black
     );
 
     @media (-moz-pref("natsumi.theme.force-dark-shadows")) {

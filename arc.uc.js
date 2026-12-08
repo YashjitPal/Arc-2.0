@@ -384,11 +384,14 @@
 })();
 
 /* ==========================================================================
-   MODULE 3: Invert Colors Hotkey (Alt+=) & Arc Customizations
+   MODULE 3: Invert Colors (Alt+=), Compact PDF Mode (Alt+P) & Customizations
    --------------------------------------------------------------------------
    - Attaches the `Alt`+`=` hotkey to toggle color inversion on
      PDF documents ONLY. Pressing it inverts colors, and pressing it again
      restores the original colors.
+   - Attaches the `Alt`+`P` hotkey to toggle Compact PDF Mode per-tab on
+     PDF documents ONLY, hiding the PDF Toolbar unless the Page Preview
+     Sidebar, Secondary Menu, or top-edge hover is active.
    - For PDF documents, inverts PDF pages with color-preserving hue rotation
      and optimized highlight colors via InvertPDFActor & USER_SHEET.
    - Non-PDF web pages are unaffected (handled by addons like Dark Reader).
@@ -402,7 +405,7 @@
   } catch (e) {}
 
   // 1. Ensure InvertPDFActor background module is imported and up to date
-  const TARGET_ACTOR_VERSION = 6;
+  const TARGET_ACTOR_VERSION = 7;
   try {
     let mod = null;
     try {
@@ -425,7 +428,9 @@
 
   const INVERT_FILTER = "invert(98%) hue-rotate(176.4deg)";
   const SESSION_INVERT_KEY = "arcPdfInverted";
+  const SESSION_COMPACT_KEY = "arcPdfCompact";
   const INVERT_TOAST_ID = "arc-pdf-invert-toast";
+  const COMPACT_TOAST_ID = "arc-pdf-compact-toast";
   let toastDismissTimer = null;
 
   function getSessionStore() {
@@ -461,6 +466,27 @@
     } catch (e) {}
   }
 
+  function getPersistedTabCompact(tab) {
+    try {
+      const ss = getSessionStore();
+      return ss?.getCustomTabValue?.(tab, SESSION_COMPACT_KEY) === "1";
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function setPersistedTabCompact(tab, compact) {
+    try {
+      const ss = getSessionStore();
+      if (!ss) return;
+      if (compact) {
+        ss.setCustomTabValue?.(tab, SESSION_COMPACT_KEY, "1");
+      } else {
+        ss.deleteCustomTabValue?.(tab, SESSION_COMPACT_KEY);
+      }
+    } catch (e) {}
+  }
+
   function isPdfBrowser(browser) {
     if (!browser) return false;
     const principalOrigin =
@@ -482,7 +508,7 @@
     );
   }
 
-  function showInvertToast(enabled) {
+  function showPdfToast(toastId, message) {
     try {
       const container = document.getElementById("zen-toast-container");
       if (!container) return;
@@ -492,20 +518,18 @@
         toastDismissTimer = null;
       }
 
-      const existing = container.querySelector(
-        `[data-zen-toast-id="${INVERT_TOAST_ID}"]`,
+      const existing = container.querySelectorAll(
+        `[data-zen-toast-id="${INVERT_TOAST_ID}"], [data-zen-toast-id="${COMPACT_TOAST_ID}"]`,
       );
-      if (existing) existing.remove();
+      existing.forEach((el) => el.remove());
 
       const wrapper = document.createXULElement("hbox");
       const main = document.createXULElement("vbox");
       const label = document.createXULElement("label");
-      label.textContent = enabled
-        ? "PDF Invert Colors Enabled"
-        : "PDF Invert Colors Disabled";
+      label.textContent = message;
 
       wrapper.classList.add("zen-toast");
-      wrapper.setAttribute("data-zen-toast-id", INVERT_TOAST_ID);
+      wrapper.setAttribute("data-zen-toast-id", toastId);
       main.appendChild(label);
       wrapper.appendChild(main);
 
@@ -546,7 +570,37 @@
     } catch (e) {}
   }
 
-  // 2. Toggle Invert function (PDFs ONLY)
+  function showInvertToast(enabled) {
+    showPdfToast(
+      INVERT_TOAST_ID,
+      enabled ? "PDF Invert Colors Enabled" : "PDF Invert Colors Disabled",
+    );
+  }
+
+  function showCompactToast(enabled) {
+    showPdfToast(
+      COMPACT_TOAST_ID,
+      enabled ? "Compact PDF Mode Enabled" : "Compact PDF Mode Disabled",
+    );
+  }
+
+  function getActivePdfTarget(explicitBrowser = null) {
+    const activeEl = document.activeElement;
+    const glanceTab = window.gZenGlanceManager?.getCurrentTab?.();
+    let tab = glanceTab || window.gBrowser?.selectedTab;
+    let browser = tab?.linkedBrowser || window.gBrowser?.selectedBrowser;
+    if (explicitBrowser) {
+      browser = explicitBrowser;
+      tab = window.gBrowser?.getTabForBrowser?.(explicitBrowser) || tab;
+    } else if (activeEl?.localName === "browser") {
+      browser = activeEl;
+      tab = window.gBrowser?.getTabForBrowser?.(activeEl) || tab;
+    }
+    if (!browser || !tab) return null;
+    return { browser, tab };
+  }
+
+  // 2. Toggle Invert & Compact PDF Mode functions (PDFs ONLY)
   // Both the capture keydown listener and the native <key> may fire for one
   // press; debounce so a single press toggles exactly once.
   let lastInvertToggleAt = 0;
@@ -555,15 +609,9 @@
     if (nowTs - lastInvertToggleAt < 250) return;
     lastInvertToggleAt = nowTs;
 
-    const activeEl = document.activeElement;
-    const glanceTab = window.gZenGlanceManager?.getCurrentTab?.();
-    let tab = glanceTab || window.gBrowser?.selectedTab;
-    let browser = tab?.linkedBrowser || window.gBrowser?.selectedBrowser;
-    if (activeEl?.localName === "browser") {
-      browser = activeEl;
-      tab = window.gBrowser?.getTabForBrowser?.(activeEl) || tab;
-    }
-    if (!browser || !tab) return;
+    const target = getActivePdfTarget();
+    if (!target) return;
+    const { browser, tab } = target;
 
     // Guard: Only activate on PDFs (via pdf.js principal, contentType, or PDF URL)
     if (!isPdfBrowser(browser)) return;
@@ -612,7 +660,44 @@
     showInvertToast(Boolean(tab._arcInverted));
   }
 
-  // 3. Hotkey matching function: Alt + =
+  let lastCompactToggleAt = 0;
+  async function toggleCurrentTabCompact(explicitBrowser = null) {
+    const nowTs = Date.now();
+    if (nowTs - lastCompactToggleAt < 250) return;
+    lastCompactToggleAt = nowTs;
+
+    const target = getActivePdfTarget(explicitBrowser);
+    if (!target) return;
+    const { browser, tab } = target;
+
+    if (!isPdfBrowser(browser)) return;
+
+    const currentCompact =
+      typeof tab._arcPdfCompact === "boolean"
+        ? tab._arcPdfCompact
+        : getPersistedTabCompact(tab);
+    let nextCompact = !currentCompact;
+
+    try {
+      const actor =
+        browser.browsingContext?.currentWindowGlobal?.getActor(
+          "InvertPDFActor",
+        );
+      if (actor) {
+        const reply = await actor.sendQuery("ToggleCompact");
+        if (reply?.handled) {
+          nextCompact = Boolean(reply.compact);
+        }
+      }
+    } catch (e) {}
+
+    tab._arcPdfCompact = Boolean(nextCompact);
+    setPersistedTabCompact(tab, Boolean(tab._arcPdfCompact));
+    showCompactToast(Boolean(tab._arcPdfCompact));
+  }
+  window._arcToggleCurrentTabCompact = toggleCurrentTabCompact;
+
+  // 3. Hotkey matching functions: Alt + = (Invert) and Alt + P (Compact PDF Mode)
   function isMatchingHotkey(e) {
     if (!e.altKey || e.ctrlKey || e.shiftKey || e.metaKey) return false;
     if (e.getModifierState?.("AltGraph")) return false;
@@ -626,11 +711,33 @@
     );
   }
 
+  function isMatchingCompactHotkey(e) {
+    if (!e.altKey || e.ctrlKey || e.shiftKey || e.metaKey) return false;
+    if (e.getModifierState?.("AltGraph")) return false;
+
+    return (
+      e.code === "KeyP" ||
+      e.key === "p" ||
+      e.key === "P" ||
+      e.keyCode === 80
+    );
+  }
+
   function onKeyDown(event) {
     if (isMatchingHotkey(event)) {
       event.preventDefault();
       event.stopPropagation();
       toggleCurrentTabInvert();
+      return;
+    }
+
+    if (isMatchingCompactHotkey(event)) {
+      const target = getActivePdfTarget();
+      if (target && isPdfBrowser(target.browser)) {
+        event.preventDefault();
+        event.stopPropagation();
+        toggleCurrentTabCompact(target.browser);
+      }
     }
   }
 
@@ -667,8 +774,23 @@
         cmdSet.appendChild(cmd);
       }
 
+      let compactCmd = document.getElementById("cmd_arcPdfCompact");
+      if (!compactCmd) {
+        compactCmd = document.createXULElement("command");
+        compactCmd.id = "cmd_arcPdfCompact";
+        compactCmd.addEventListener("command", (e) => {
+          const target = getActivePdfTarget();
+          if (target && isPdfBrowser(target.browser)) {
+            e.stopPropagation();
+            toggleCurrentTabCompact(target.browser);
+          }
+        });
+        cmdSet.appendChild(compactCmd);
+      }
+
       document.getElementById("key_arcInvertColors")?.remove();
       document.getElementById("key_arcInvertColorsVK")?.remove();
+      document.getElementById("key_arcPdfCompact")?.remove();
       document.getElementById("arcInvertKeySet")?.remove();
 
       const keySet = document.createXULElement("keyset");
@@ -691,6 +813,14 @@
       keyVK.setAttribute("zen-website-conflict-default", "zen");
       keyVK.setAttribute("reserved", "true");
       keySet.appendChild(keyVK);
+
+      const keyCompact = document.createXULElement("key");
+      keyCompact.id = "key_arcPdfCompact";
+      keyCompact.setAttribute("modifiers", "alt");
+      keyCompact.setAttribute("key", "p");
+      keyCompact.setAttribute("command", "cmd_arcPdfCompact");
+      keyCompact.setAttribute("zen-website-conflict-default", "website");
+      keySet.appendChild(keyCompact);
 
       rootHost.appendChild(keySet);
     } catch (e) {}
@@ -761,10 +891,32 @@
     } catch (e) {}
   };
 
+  const applyTabCompactState = async (tab) => {
+    const browser = tab?.linkedBrowser;
+    if (!browser) return;
+
+    if (typeof tab._arcPdfCompact !== "boolean" && getPersistedTabCompact(tab)) {
+      tab._arcPdfCompact = true;
+    }
+
+    if (!isPdfBrowser(browser)) return;
+
+    try {
+      const actor =
+        browser.browsingContext?.currentWindowGlobal?.getActor(
+          "InvertPDFActor",
+        );
+      await actor?.sendQuery("SetCompact", {
+        compact: Boolean(tab._arcPdfCompact),
+      });
+    } catch (e) {}
+  };
+
   const onInvertTabSelect = () => {
     const tab = window.gBrowser?.selectedTab;
     if (tab) {
       applyTabInvertState(tab);
+      applyTabCompactState(tab);
     }
   };
   window.addEventListener("TabSelect", onInvertTabSelect);
@@ -969,6 +1121,7 @@
             clearTimeout(toastDismissTimer);
             toastDismissTimer = null;
           }
+          delete window._arcToggleCurrentTabCompact;
         } catch (e) {}
       },
       { once: true },
@@ -976,7 +1129,7 @@
   } catch (e) {}
 
   console.log(
-    "[Arc-2.0] All-in-one arc.uc.js with PDF-Only Invert Hotkey (Alt+=) initialized successfully",
+    "[Arc-2.0] All-in-one arc.uc.js with PDF-Only Invert Hotkey (Alt+=) and Compact PDF Mode (Alt+P) initialized successfully",
   );
 })();
 

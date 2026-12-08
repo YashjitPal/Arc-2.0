@@ -3,7 +3,7 @@
  */
 
 export class InvertPDFActorChild extends JSWindowActorChild {
-  static ACTOR_VERSION = 6;
+  static ACTOR_VERSION = 7;
 
   static config = {
     filter: "invert(98%) hue-rotate(176.4deg)",
@@ -39,10 +39,14 @@ export class InvertPDFActorChild extends JSWindowActorChild {
       this.syncFont();
 
       if (this.isPdf()) {
+        this.bindCompactShortcut();
         try {
           const state = await this.sendQuery("GetTabInvertState");
           if (state?.inverted) {
             this.setInvert(true);
+          }
+          if (state?.compact) {
+            this.setCompact(true);
           }
         } catch (e) {}
       }
@@ -216,6 +220,70 @@ export class InvertPDFActorChild extends JSWindowActorChild {
     return this.setInvert(!isInverted);
   }
 
+  bindCompactShortcut() {
+    if (this._compactKeyBound) return;
+    const win = this.contentWindow;
+    if (!win || !this.isPdf()) return;
+    this._compactKeyBound = true;
+
+    win.addEventListener(
+      "keydown",
+      (e) => {
+        if (!this.isPdf()) return;
+        if (!e.altKey || e.ctrlKey || e.shiftKey || e.metaKey) return;
+        if (e.getModifierState?.("AltGraph")) return;
+        if (
+          e.code === "KeyP" ||
+          e.key === "p" ||
+          e.key === "P" ||
+          e.keyCode === 80
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          try {
+            this.sendAsyncMessage("ToggleCompactFromContent");
+          } catch (err) {}
+        }
+      },
+      { capture: true },
+    );
+  }
+
+  setCompact(shouldCompact) {
+    const doc = this.document;
+    if (!doc || !this.isPdf()) return { handled: false };
+
+    const enable = Boolean(shouldCompact);
+    if (enable) {
+      doc.documentElement.setAttribute("data-arc-pdf-compact", "true");
+    } else {
+      doc.documentElement.removeAttribute("data-arc-pdf-compact");
+    }
+
+    return {
+      handled: true,
+      compact: enable,
+    };
+  }
+
+  toggleCompact() {
+    const doc = this.document;
+    const nowTs = Date.now();
+    if (this._lastCompactToggleAt && nowTs - this._lastCompactToggleAt < 250) {
+      return {
+        handled: Boolean(doc && this.isPdf()),
+        compact:
+          doc?.documentElement?.getAttribute("data-arc-pdf-compact") === "true",
+      };
+    }
+    this._lastCompactToggleAt = nowTs;
+
+    if (!doc || !this.isPdf()) return { handled: false };
+    const isCompact =
+      doc.documentElement.getAttribute("data-arc-pdf-compact") === "true";
+    return this.setCompact(!isCompact);
+  }
+
   receiveMessage(message) {
     if (message.name === "ToggleInvert") {
       return this.toggleInvert();
@@ -223,6 +291,14 @@ export class InvertPDFActorChild extends JSWindowActorChild {
 
     if (message.name === "SetInvert") {
       return this.setInvert(Boolean(message.data?.inverted));
+    }
+
+    if (message.name === "ToggleCompact") {
+      return this.toggleCompact();
+    }
+
+    if (message.name === "SetCompact") {
+      return this.setCompact(Boolean(message.data?.compact));
     }
 
     if (message.name === "ArcRadiusChanged") {
@@ -271,22 +347,37 @@ export class InvertPDFActorParent extends JSWindowActorParent {
         const browser = this.browsingContext?.top?.embedderElement;
         const win = browser?.ownerGlobal;
         const tab = win?.gBrowser?.getTabForBrowser?.(browser);
-        if (!tab) return { inverted: false };
+        if (!tab) return { inverted: false, compact: false };
+        const ss =
+          win.SessionStore ||
+          ChromeUtils.importESModule(
+            "resource:///modules/sessionstore/SessionStore.sys.mjs",
+          ).SessionStore;
         let inverted =
           typeof tab._arcInverted === "boolean" ? tab._arcInverted : null;
         if (inverted === null) {
-          const ss =
-            win.SessionStore ||
-            ChromeUtils.importESModule(
-              "resource:///modules/sessionstore/SessionStore.sys.mjs",
-            ).SessionStore;
           inverted = ss?.getCustomTabValue?.(tab, "arcPdfInverted") === "1";
         }
-        return { inverted: Boolean(inverted) };
+        let compact =
+          typeof tab._arcPdfCompact === "boolean" ? tab._arcPdfCompact : null;
+        if (compact === null) {
+          compact = ss?.getCustomTabValue?.(tab, "arcPdfCompact") === "1";
+        }
+        return { inverted: Boolean(inverted), compact: Boolean(compact) };
       } catch (e) {
-        return { inverted: false };
+        return { inverted: false, compact: false };
       }
     }
+
+    if (message.name === "ToggleCompactFromContent") {
+      try {
+        const browser = this.browsingContext?.top?.embedderElement;
+        const win = browser?.ownerGlobal;
+        win?._arcToggleCurrentTabCompact?.(browser);
+      } catch (e) {}
+      return null;
+    }
+
     return null;
   }
 }

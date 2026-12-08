@@ -69,10 +69,10 @@
 
 /* Base acrylic underlay for Zen Twilight */
 .zen-toolbar-background {
-  @media -moz-pref("zen.theme.acrylic-elements") {
+  @media (-moz-pref("zen.theme.acrylic-elements")), (-moz-pref("zen.theme.acrylic-sidebar")) {
     &:not(:-moz-window-inactive) {
-      backdrop-filter: var(--arc-backdrop-underlay)
-        blur(var(--arc-compact-sidebar-blur, 25px))
+      backdrop-filter: blur(var(--arc-compact-sidebar-blur, 25px))
+        var(--arc-backdrop-underlay)
         contrast(var(--arc-compact-sidebar-contrast, 1))
         saturate(var(--arc-compact-sidebar-saturate, 1)) !important;
     }
@@ -89,11 +89,47 @@
           light-dark(rgb(255 255 255 / 25%), rgb(0 0 0 / 25%))
         ) !important;
         border-radius: var(--arc-border-radius, 12px) !important;
-        backdrop-filter: var(--arc-backdrop-underlay)
-          blur(var(--arc-compact-sidebar-blur, 25px))
+        backdrop-filter: blur(var(--arc-compact-sidebar-blur, 25px))
+          var(--arc-backdrop-underlay)
           contrast(var(--arc-compact-sidebar-contrast, 1))
           saturate(var(--arc-compact-sidebar-saturate, 1)) !important;
         outline: none !important;
+      }
+    }
+  }
+}
+
+/* Uniform top, left/right, and bottom window margins for Compact Vertical Tab Sidebar */
+@media (-moz-pref("zen.view.compact.hide-tabbar")), (-moz-pref("zen.view.use-single-toolbar")) {
+  :root[zen-compact-mode="true"]:not([customizing], [inDOMFullscreen="true"], [zen-compact-animating]) {
+    #navigator-toolbox:not([animate="true"]) {
+      --zen-compact-float: var(--arc-compact-sidebar-gap, 8px) !important;
+      --zen-compact-hidden-distance: calc(100% - 5px) !important;
+      padding: 0 var(--arc-compact-sidebar-gap, 8px) !important;
+      bottom: var(--arc-compact-sidebar-gap, 8px) !important;
+    }
+
+    &:not([zen-right-side="true"]) #navigator-toolbox:not([animate="true"]) {
+      left: 0 !important;
+    }
+
+    &[zen-right-side="true"] #navigator-toolbox:not([animate="true"]) {
+      right: 0 !important;
+    }
+
+    &[zen-single-toolbar="true"] #navigator-toolbox:not([animate="true"]) {
+      top: var(--arc-compact-sidebar-gap, 8px) !important;
+      height: calc(100% - (var(--arc-compact-sidebar-gap, 8px) * 2)) !important;
+    }
+
+    @media (-moz-pref("zen.view.compact.hide-toolbar")) {
+      &:not([zen-single-toolbar="true"]) #navigator-toolbox:not([animate="true"]) {
+        top: var(--arc-compact-sidebar-gap, 8px) !important;
+        height: calc(100% - (var(--arc-compact-sidebar-gap, 8px) * 2)) !important;
+
+        #titlebar {
+          margin-top: 0 !important;
+        }
       }
     }
   }
@@ -552,8 +588,8 @@ scrollbox {
       --arc-findbar-bg,
       light-dark(rgb(255 255 255 / 25%), rgb(0 0 0 / 25%))
     ) !important;
-    backdrop-filter: var(--arc-backdrop-underlay)
-      blur(var(--arc-findbar-blur, 25px))
+    backdrop-filter: blur(var(--arc-findbar-blur, 25px))
+      var(--arc-backdrop-underlay)
       saturate(var(--arc-findbar-saturate, 1))
       contrast(var(--arc-findbar-contrast, 1)) !important;
     border-radius: var(--arc-border-radius, 12px) !important;
