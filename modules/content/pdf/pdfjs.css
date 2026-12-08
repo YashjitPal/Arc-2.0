@@ -696,7 +696,7 @@ their author(s) have been provided above the used code.
 
   /* Compact PDF Mode (toggled per-tab with Alt+P) */
   html[mozdisallowselectionprint][data-arc-pdf-compact="true"] .toolbar {
-    height: 28px !important;
+    height: 20px !important;
   }
 
   html[mozdisallowselectionprint][data-arc-pdf-compact="true"]
