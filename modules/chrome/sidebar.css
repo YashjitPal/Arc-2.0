@@ -118,14 +118,26 @@
     }
 
     &[zen-single-toolbar="true"] #navigator-toolbox:not([animate="true"]) {
-      top: var(--arc-compact-sidebar-gap, 8px) !important;
-      height: calc(100% - (var(--arc-compact-sidebar-gap, 8px) * 2)) !important;
+      top: calc(
+        var(--arc-compact-sidebar-gap, 8px) +
+          var(--zen-sidebar-compact-top-offset, 0px)
+      ) !important;
+      height: calc(
+        100% - (var(--arc-compact-sidebar-gap, 8px) * 2) -
+          var(--zen-sidebar-compact-top-offset, 0px)
+      ) !important;
     }
 
     @media (-moz-pref("zen.view.compact.hide-toolbar")) {
       &:not([zen-single-toolbar="true"]) #navigator-toolbox:not([animate="true"]) {
-        top: var(--arc-compact-sidebar-gap, 8px) !important;
-        height: calc(100% - (var(--arc-compact-sidebar-gap, 8px) * 2)) !important;
+        top: calc(
+          var(--arc-compact-sidebar-gap, 8px) +
+            var(--zen-sidebar-compact-top-offset, 0px)
+        ) !important;
+        height: calc(
+          100% - (var(--arc-compact-sidebar-gap, 8px) * 2) -
+            var(--zen-sidebar-compact-top-offset, 0px)
+        ) !important;
 
         #titlebar {
           margin-top: 0 !important;
