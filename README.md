@@ -176,6 +176,7 @@ Descriptions are provided in the original instructions above.
   <img width="235" height="87" alt="image" src="https://github.com/user-attachments/assets/db6a63d0-f6cb-4e8c-abc8-b0898c21724c" />
   <img width="237" height="215" alt="image" src="https://github.com/user-attachments/assets/172e8eb5-b4e1-4a97-a0a0-a4ab0d5b965c" />
 
+
 - **Floating URL Bar with Blur Background**  
   ![image](https://github.com/user-attachments/assets/03a63255-9520-46c6-8468-f0579d97ad10)
 
@@ -185,12 +186,15 @@ Descriptions are provided in the original instructions above.
 - **Better Workspace Indicator**  
   ![image](https://github.com/user-attachments/assets/84e3e65f-2c98-4f52-8f33-f28402907d53)
 
-- **Transparent Websites (with Zen Internet) [NOTE: Increase Compact Sidebar Opacity in Arc2.0 Mod Settings (Sine) or in `about:config` to have a readable Sidebar.]**  
+- **Transparent Websites (with Zen Internet) [NOTE: Change Compact Sidebar Background Color in Arc2.0 Mod Settings (in Sine) or in `about:config` to have a more readable Sidebar if default value doesn't feel right.]**  
   ![image](https://github.com/user-attachments/assets/34f1d947-33b0-4370-a717-fc354d4f9830)
 
-- **Enhanced PDF Viewer (Press `Alt`+`=` to invert color) & PiP**  
-  <img width="1919" height="1079" alt="image" src="https://github.com/user-attachments/assets/6283e8ea-cf8f-43fa-862f-afa5e08d7aa2" />
- <img width="1919" height="1079" alt="image" src="https://github.com/user-attachments/assets/73fbbd33-ea36-4e3f-8646-40fcb5206b89" />
+- **Enhanced PDF Viewer (Press `Alt`+`P` to enable/disable PDF Compact Mode and `Alt`+`=` to enable/disable PDF Invert Color Mode) & PiP**
+ <img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/de8a9a7e-9317-482f-a526-7273c12146b9" />
+ <img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/cba2c226-64bc-458e-8f7e-2b40ba7e8f4c" />
+ <img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/3d429050-eb4b-4231-b90a-e37dc5d95baa" />
+
+
 
   ![image](https://github.com/user-attachments/assets/8e7303c0-4a1a-4ff5-8497-c34c5b06440b)
 
