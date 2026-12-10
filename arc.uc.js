@@ -2622,3 +2622,78 @@
     window.addEventListener("load", initCtrlTabOverlay, { once: true });
   }
 })();
+
+/* ==========================================================================
+   MODULE 7: Inline SVG Backdrop Underlay Filters (arc-backdrop-filters)
+   --------------------------------------------------------------------------
+   Injects local same-document <filter> definitions (#arc-underlay-light and
+   #arc-underlay-dark) into the browser window so CSS backdrop-filter can
+   fill transparent page pixels before blurring, replacing Zen's removed
+   zen-backdrop-filters.svg.
+   ========================================================================== */
+(function () {
+  "use strict";
+
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const SVG_ID = "arc-backdrop-filters";
+
+  function createUnderlayFilter(id, floodColor) {
+    const filter = document.createElementNS(SVG_NS, "filter");
+    filter.setAttribute("id", id);
+    filter.setAttribute("x", "0");
+    filter.setAttribute("y", "0");
+    filter.setAttribute("width", "100%");
+    filter.setAttribute("height", "100%");
+    filter.setAttribute("color-interpolation-filters", "sRGB");
+
+    const flood = document.createElementNS(SVG_NS, "feFlood");
+    flood.setAttribute("flood-color", floodColor);
+    flood.setAttribute("flood-opacity", "1");
+    flood.setAttribute("result", "bg");
+
+    const merge = document.createElementNS(SVG_NS, "feMerge");
+    const nodeBg = document.createElementNS(SVG_NS, "feMergeNode");
+    nodeBg.setAttribute("in", "bg");
+    const nodeSrc = document.createElementNS(SVG_NS, "feMergeNode");
+    nodeSrc.setAttribute("in", "SourceGraphic");
+
+    merge.appendChild(nodeBg);
+    merge.appendChild(nodeSrc);
+    filter.appendChild(flood);
+    filter.appendChild(merge);
+    return filter;
+  }
+
+  function ensureBackdropFilters() {
+    const container = document.body || document.documentElement;
+    if (!container) {
+      return false;
+    }
+
+    if (!document.getElementById(SVG_ID)) {
+      const svg = document.createElementNS(SVG_NS, "svg");
+      svg.setAttribute("id", SVG_ID);
+      svg.setAttribute("aria-hidden", "true");
+      svg.setAttribute("width", "0");
+      svg.setAttribute("height", "0");
+      svg.style.cssText =
+        "position:fixed;width:0;height:0;pointer-events:none;overflow:hidden;visibility:hidden;";
+
+      const defs = document.createElementNS(SVG_NS, "defs");
+      defs.appendChild(createUnderlayFilter("arc-underlay-light", "#ffffff"));
+      defs.appendChild(createUnderlayFilter("arc-underlay-dark", "#000000"));
+      svg.appendChild(defs);
+      container.appendChild(svg);
+    }
+
+    document.documentElement?.setAttribute("arc-backdrop-filters", "ready");
+    return true;
+  }
+
+  if (!ensureBackdropFilters()) {
+    window.addEventListener("DOMContentLoaded", ensureBackdropFilters, {
+      once: true,
+    });
+    window.addEventListener("load", ensureBackdropFilters, { once: true });
+  }
+})();

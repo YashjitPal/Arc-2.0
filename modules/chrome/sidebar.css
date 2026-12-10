@@ -68,6 +68,7 @@
 }
 
 /* Base acrylic underlay for Zen Twilight */
+:is(#navigator-toolbox, #zen-appcontent-navbar-wrapper) .zen-toolbar-background,
 .zen-toolbar-background {
   @media (-moz-pref("zen.theme.acrylic-elements")), (-moz-pref("zen.theme.acrylic-sidebar")) {
     &:not(:-moz-window-inactive) {
@@ -81,10 +82,10 @@
 
 @media (-moz-pref("zen.view.compact.hide-tabbar")), (-moz-pref("zen.view.use-single-toolbar")) {
   :root[zen-compact-mode="true"] {
-    #navigator-toolbox:not([animate]) {
+    #navigator-toolbox:not([animate="true"]) {
       #zen-toolbar-background,
       .zen-toolbar-background {
-        background-color: var(
+        background: var(
           --arc-compact-sidebar-bg,
           light-dark(rgb(255 255 255 / 25%), rgb(0 0 0 / 25%))
         ) !important;

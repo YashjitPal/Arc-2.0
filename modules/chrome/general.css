@@ -34,14 +34,51 @@ browser[arc-inverted="true"] {
   --attention-dot-color: transparent !important; /* remove attention dot */
   --zen-themed-toolbar-bg-transparent: transparent !important; /* fix for transparency */
 
-  /* Pseudo background / underlay filter for backdrop blur on translucent pages */
-  --arc-backdrop-underlay: var(
-    --zen-backdrop-underlay,
-    light-dark(
-      url("chrome://browser/content/zen-styles/zen-backdrop-filters.svg#underlay-light"),
-      url("chrome://browser/content/zen-styles/zen-backdrop-filters.svg#underlay-dark")
-    )
-  );
+  /* Safe no-op fallback if arc.uc.js has not injected inline SVG underlay filters */
+  --arc-backdrop-underlay: opacity(1);
+}
+
+/* Inline SVG backdrop underlay filters injected by arc.uc.js (replaces removed
+   Zen zen-backdrop-filters.svg so floating chrome blurs cleanly without edge bleed) */
+:root[arc-backdrop-filters="ready"] {
+  --arc-backdrop-underlay: url("#arc-underlay-light");
+
+  @media (-moz-pref("zen.view.window.scheme", 0)) {
+    --arc-backdrop-underlay: url("#arc-underlay-dark");
+  }
+
+  @media (-moz-pref("zen.view.window.scheme", 1)) {
+    --arc-backdrop-underlay: url("#arc-underlay-light");
+  }
+
+  @media (-moz-pref("zen.view.window.scheme", 2)) {
+    @media (prefers-color-scheme: dark) {
+      --arc-backdrop-underlay: url("#arc-underlay-dark");
+    }
+
+    @media (prefers-color-scheme: light) {
+      --arc-backdrop-underlay: url("#arc-underlay-light");
+    }
+  }
+
+  &[zen-should-be-dark-mode="true"] #browser {
+    --arc-backdrop-underlay: url("#arc-underlay-dark");
+  }
+
+  &[zen-should-be-dark-mode="false"] #browser {
+    --arc-backdrop-underlay: url("#arc-underlay-light");
+  }
+
+  &[privatebrowsingmode="temporary"],
+  &[privatebrowsingmode="temporary"] #browser {
+    --arc-backdrop-underlay: url("#arc-underlay-dark");
+  }
+
+  /* Hide Zen's solid underlay box behind #urlbar when SVG underlay is active
+     so Zen's border-radius does not peek behind Arc's rounded URL bar on transparent pages */
+  #zen-urlbar-underlay {
+    display: none !important;
+  }
 }
 
 /* Opacity for Menus */
