@@ -64,7 +64,30 @@
     position: absolute !important;
     right: 15px !important;
   }
-  /* urlbar search result */
+  /* Hide search suggestions when the URL bar has no typed input (e.g. Ctrl+T
+     or focused without typing), unless in search mode (including Site Search /
+     Zen Commands), Zen Command Palette prefix mode, or explicitly navigating
+     results with keyboard arrows/Tab; also keep the no-selection fallback. */
+  #urlbar:not(
+      [usertyping],
+      [searchmode],
+      [zen-cmd-palette-prefix-mode]
+    ):not(:has(#urlbar-input[aria-activedescendant]))
+    :is(
+      .urlbarView,
+      #urlbar-results,
+      .urlbarView-results,
+      .urlbarView-body-inner
+    ),
+  #urlbar:not([searchmode], [zen-cmd-palette-prefix-mode]):has(
+      #urlbar-input:placeholder-shown:not([aria-activedescendant])
+    )
+    :is(
+      .urlbarView,
+      #urlbar-results,
+      .urlbarView-results,
+      .urlbarView-body-inner
+    ),
   .urlbarView:not(:has(.urlbarView-row[selected])),
   #urlbar-results:not(:has(.urlbarView-row[selected])),
   .urlbarView-results:not(:has(.urlbarView-row[selected])),
