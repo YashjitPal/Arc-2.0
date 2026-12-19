@@ -511,18 +511,20 @@ menuitem *,
 }
 
 /* ---------------------- Tab Loading Animation ---------------------- */
-.browserSidebarContainer:not([zen-split="true"]) {
-  transition:
-    transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.35),
-    filter 0.18s cubic-bezier(0.2, 0.8, 0.4, 1) !important;
-}
-
-#main-window:has(.tabbrowser-tab[selected][busy])
+@media (-moz-pref("arc-tab-loading-animation", 1)) {
   .browserSidebarContainer:not([zen-split="true"]) {
-  filter: blur(10px) brightness(60%) !important;
-  transform: scale(0.975) !important;
-  transition-delay: 0.5s !important;
-  border-radius: 8px !important;
+    transition:
+      transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.35),
+      filter 0.18s cubic-bezier(0.2, 0.8, 0.4, 1) !important;
+  }
+
+  #main-window:has(.tabbrowser-tab[selected][busy])
+    .browserSidebarContainer:not([zen-split="true"]) {
+    filter: blur(10px) brightness(60%) !important;
+    transform: scale(0.975) !important;
+    transition-delay: 0.5s !important;
+    border-radius: 8px !important;
+  }
 }
 
 @media (-moz-pref("arc-tab-loading-animation", 2)) {
@@ -585,215 +587,145 @@ menuitem *,
   }
 }
 
-@media (-moz-pref("arc-tab-loading-animation", 0)) {
-  .browserSidebarContainer:not([zen-split="true"]) {
-    transition: none !important;
-  }
-
-  #main-window:has(.tabbrowser-tab[selected][busy])
-    .browserSidebarContainer:not([zen-split="true"]),
-  #main-window:has(.tabbrowser-tab[selected]:not([busy]))
-    .browserSidebarContainer:not([zen-split="true"]) {
-    filter: none !important;
-    transform: none !important;
-    transition-delay: 0s !important;
-  }
-}
-
 /* --------------------- Tab Switch Animation --------------------- */
 
-#tabbrowser-tabpanels
-  > hbox:not(
-    [zen-split="true"],
-    .zen-glance-background,
-    :has(.zen-glance-background)
-  ) {
-  transition: scale 0.2s ease !important;
-  scale: 0.975 !important;
-  opacity: 1;
+@keyframes arc-tab-switch-default {
+  0% {
+    scale: 0.975;
+    opacity: 0.7;
+  }
+
+  100% {
+    scale: 1;
+    opacity: 1;
+  }
+}
+
+@keyframes arc-tab-switch-bounce {
+  0% {
+    scale: 0.95;
+    opacity: 0.75;
+  }
+
+  100% {
+    scale: 1;
+    opacity: 1;
+  }
+}
+
+@keyframes arc-tab-switch-bounce-up {
+  0% {
+    scale: 0.98;
+    translate: 0 10px;
+    opacity: 0.75;
+  }
+
+  100% {
+    scale: 1;
+    translate: 0 0;
+    opacity: 1;
+  }
+}
+
+@keyframes arc-tab-switch-crossfade {
+  0% {
+    scale: 0.98;
+    opacity: 0;
+  }
+
+  100% {
+    scale: 1;
+    opacity: 1;
+  }
+}
+
+@keyframes arc-tab-switch-zoom-out {
+  0% {
+    scale: 1.04;
+    opacity: 0.4;
+    filter: blur(6px);
+  }
+
+  100% {
+    scale: 1;
+    opacity: 1;
+    filter: blur(0px);
+  }
 }
 
 #tabbrowser-tabpanels
-  > hbox.deck-selected:not(
-    [zen-split="true"],
+  > hbox:is(.deck-selected, [zen-split="true"]):not(
     .zen-glance-background,
-    :has(.zen-glance-background)
+    :has(.zen-glance-background),
+    .zen-glance-overlay
   ) {
-  scale: none !important;
-  opacity: 1 !important;
-  filter: none !important;
+  animation: arc-tab-switch-default 0.2s cubic-bezier(0.22, 1, 0.36, 1)
+    backwards !important;
 }
 
 @media (-moz-pref("arc-tab-switch-animation", 2)) {
   #tabbrowser-tabpanels
-    > hbox:not(
-      [zen-split="true"],
+    > hbox:is(.deck-selected, [zen-split="true"]):not(
       .zen-glance-background,
-      :has(.zen-glance-background)
+      :has(.zen-glance-background),
+      .zen-glance-overlay
     ) {
-    transition: scale 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
-    scale: 0.95 !important;
-    opacity: 1;
-  }
-
-  #tabbrowser-tabpanels
-    > hbox.deck-selected:not(
-      [zen-split="true"],
-      .zen-glance-background,
-      :has(.zen-glance-background)
-    ) {
-    scale: none !important;
-    opacity: 1 !important;
-    filter: none !important;
+    animation: arc-tab-switch-bounce 0.42s cubic-bezier(0.34, 1.56, 0.64, 1)
+      backwards !important;
   }
 }
 
 @media (-moz-pref("arc-tab-switch-animation", 3)) {
   #tabbrowser-tabpanels
-    > hbox:not(
-      [zen-split="true"],
+    > hbox:is(.deck-selected, [zen-split="true"]):not(
       .zen-glance-background,
-      :has(.zen-glance-background)
+      :has(.zen-glance-background),
+      .zen-glance-overlay
     ) {
-    transition:
-      scale 0.24s cubic-bezier(0.3, 0.6, 0.3, 1.2),
-      transform 0.24s cubic-bezier(0.3, 0.6, 0.3, 1.2) !important;
-    scale: 0.98 !important;
-    transform: translateY(10px);
-    opacity: 1;
-  }
-
-  #tabbrowser-tabpanels
-    > hbox.deck-selected:not(
-      [zen-split="true"],
-      .zen-glance-background,
-      :has(.zen-glance-background)
-    ) {
-    scale: none !important;
-    transform: none;
-    opacity: 1 !important;
-    filter: none !important;
+    animation: arc-tab-switch-bounce-up 0.24s cubic-bezier(0.3, 0.6, 0.3, 1.2)
+      backwards !important;
   }
 }
 
 @media (-moz-pref("arc-tab-switch-animation", 4)) {
   #tabbrowser-tabpanels
-    > hbox:not(
-      [zen-split="true"],
+    > hbox:is(.deck-selected, [zen-split="true"]):not(
       .zen-glance-background,
-      :has(.zen-glance-background)
+      :has(.zen-glance-background),
+      .zen-glance-overlay
     ) {
-    transition:
-      scale 0.2s ease,
-      opacity 0.2s ease;
-    opacity: 0 !important;
-    scale: 0.975 !important;
-    position: absolute !important;
-    inset: 0;
-  }
-
-  #tabbrowser-tabpanels
-    > hbox.deck-selected:not(
-      [zen-split="true"],
-      .zen-glance-background,
-      :has(.zen-glance-background)
-    ) {
-    scale: none !important;
-    opacity: 1 !important;
-    pointer-events: auto !important;
-    z-index: 1;
+    animation: arc-tab-switch-crossfade 0.22s ease-out backwards !important;
   }
 }
 
 @media (-moz-pref("arc-tab-switch-animation", 5)) {
   #tabbrowser-tabpanels
-    > hbox:not(
-      [zen-split="true"],
+    > hbox:is(.deck-selected, [zen-split="true"]):not(
       .zen-glance-background,
-      :has(.zen-glance-background)
+      :has(.zen-glance-background),
+      .zen-glance-overlay
     ) {
-    transform: scale(1.05);
-    filter: blur(15px);
-    opacity: 1;
-    transition:
-      transform 0.2s ease,
-      filter 0.2s ease,
-      opacity 0.2s;
-    will-change: transform, filter, opacity;
-  }
-
-  #tabbrowser-tabpanels
-    > hbox.deck-selected:not(
-      [zen-split="true"],
-      .zen-glance-background,
-      :has(.zen-glance-background)
-    ) {
-    scale: none !important;
-    transform: none;
-    opacity: 1 !important;
-    filter: none !important;
+    animation: arc-tab-switch-zoom-out 0.24s cubic-bezier(0.22, 1, 0.36, 1)
+      backwards !important;
   }
 }
 
-@media (-moz-pref("arc-tab-switch-animation", 0)) {
+@media (-moz-pref("arc-tab-switch-animation", 0)),
+  (prefers-reduced-motion: reduce) {
   #tabbrowser-tabpanels
-    > hbox:not(
-      [zen-split="true"],
+    > hbox:is(.deck-selected, [zen-split="true"]):not(
       .zen-glance-background,
-      :has(.zen-glance-background)
+      :has(.zen-glance-background),
+      .zen-glance-overlay
     ) {
-    transition: none !important;
-    scale: none !important;
-    opacity: 1 !important;
-    filter: none !important;
-  }
-
-  #tabbrowser-tabpanels
-    > hbox.deck-selected:not(
-      [zen-split="true"],
-      .zen-glance-background,
-      :has(.zen-glance-background)
-    ) {
-    scale: none !important;
-    opacity: 1 !important;
-    filter: none !important;
+    animation: none !important;
   }
 }
 
 /* ----------------- Other animations ------------------ */
-/* ------------------ Custom Split View Animation ------------------- */
-
-@keyframes scale-and-brighten {
-  0% {
-    transform: scale(0.95);
-    opacity: 0;
-    filter: brightness(0);
-  }
-
-  50% {
-    filter: brightness(0);
-  }
-
-  100% {
-    transform: none;
-    opacity: 1;
-    filter: none;
-  }
-}
 
 #tabbrowser-tabpanels[zen-split-view="true"] {
   transition: none !important;
-}
-
-#tabbrowser-tabpanels[zen-split-view="true"] .browserSidebarContainer {
-  animation: scale-and-brighten 0.6s cubic-bezier(0.33, 1, 0.68, 1);
-}
-
-/* website view animations [works for split tabs] */
-#browser:not(:has(.zen-glance-background)) #tabbrowser-tabpanels {
-  transition:
-    margin 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.35),
-    padding 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.35) !important;
 }
 
 @media (-moz-pref("arc.previous-next-page-animation")) {

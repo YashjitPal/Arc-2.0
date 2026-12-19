@@ -59,7 +59,7 @@ tab[label$=".pdf"] img.tab-icon-image {
 .zen-essentials-container {
   .tabbrowser-tab:is([selected], [visuallyselected]) .tab-background {
     &::before {
-      opacity: var(--arc-essentials-opacity, 0.6);
+      opacity: var(--arc-essentials-opacity, 0.5);
     }
   }
 }
@@ -173,7 +173,7 @@ tab[label$=".pdf"] img.tab-icon-image {
         background-color: color-mix(
           in srgb,
           light-dark(rgb(255 255 255), rgb(8 10 14))
-            clamp(0%, calc(82% * var(--arc-essentials-opacity, 0.6)), 100%),
+            clamp(0%, calc(82% * var(--arc-essentials-opacity, 0.5)), 100%),
           transparent
         ) !important;
         transition: background-color 0.2s ease !important;
@@ -195,12 +195,170 @@ tab[label$=".pdf"] img.tab-icon-image {
         background-color: color-mix(
           in srgb,
           light-dark(rgb(255 255 255), rgb(8 10 14))
-            clamp(0%, calc(70% * var(--arc-essentials-opacity, 0.6)), 100%),
+            clamp(0%, calc(70% * var(--arc-essentials-opacity, 0.5)), 100%),
           transparent
         ) !important;
       }
     }
   }
+}
+
+/* ACTIVE ESSENTIALS OUTSET FAVICON GLOW */
+.arc-essential-glow {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+#zen-essentials[arc-essentials-glow="true"] {
+  --_arc-ess-glow: var(--arc-essentials-glow-strength, 1);
+  --_arc-ess-bleed: 36px;
+  --_arc-ess-extent: calc(6px * var(--_arc-ess-glow));
+  --_arc-ess-core: calc(1.5px * var(--_arc-ess-glow));
+  --_arc-ess-tuck: min(0.5px, var(--_arc-ess-extent));
+
+  & .zen-essentials-container:not([hidden="true"]) {
+    overflow: visible !important;
+  }
+
+  &
+    .zen-essentials-container
+    > :is(
+      .tabbrowser-tab[zen-essential="true"][visuallyselected][image]:not(
+          [image=""],
+          [drag-image]
+        ),
+      tab-group[split-view-group][zen-essential="true"]:where(
+          [hasactivetab],
+          [selected]
+        ):not([drag-image]):has(.tabbrowser-tab[image]:not([image=""]))
+    ) {
+    --_arc-ess-radius: min(
+      var(--border-radius-medium, 12px),
+      calc(var(--tab-min-height, 46px) / 2)
+    );
+
+    &:not(:hover) {
+      z-index: 1 !important;
+    }
+
+    > :is(.tab-stack, .tab-group-container) {
+      position: relative;
+      z-index: 1;
+    }
+
+    > .arc-essential-glow {
+      display: block !important;
+      position: absolute !important;
+      box-sizing: border-box !important;
+      border: 0 !important;
+      inset: calc(var(--tab-margin-block, 2px) - var(--_arc-ess-extent));
+      padding: calc(var(--_arc-ess-extent) + var(--_arc-ess-tuck));
+      border-radius: calc(var(--_arc-ess-radius) + var(--_arc-ess-extent));
+      corner-shape: superellipse(var(--zen-squircle-value));
+      overflow: hidden !important;
+      z-index: 0 !important;
+      mask-image: linear-gradient(black 0 0), linear-gradient(black 0 0);
+      mask-clip: content-box, border-box;
+      mask-composite: exclude;
+      opacity: min(1, calc(0.95 * var(--_arc-ess-glow)));
+      transition: opacity 0.2s ease;
+      pointer-events: none !important;
+
+      @starting-style {
+        opacity: 0;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        transition: none;
+      }
+
+      > .arc-essential-glow-ring {
+        position: absolute;
+        box-sizing: border-box !important;
+        border: 0 !important;
+        inset: calc(var(--_arc-ess-extent) - var(--_arc-ess-core));
+        overflow: visible;
+        filter: blur(calc(2px * var(--_arc-ess-glow)));
+        pointer-events: none;
+
+        &::after {
+          content: "";
+          position: absolute;
+          box-sizing: border-box !important;
+          border: 0 !important;
+          inset: calc(-1 * var(--_arc-ess-bleed));
+          padding: var(--_arc-ess-bleed);
+          border-radius: calc(
+            var(--_arc-ess-radius) + var(--_arc-ess-bleed) +
+              var(--_arc-ess-core)
+          );
+          corner-shape: superellipse(var(--zen-squircle-value));
+          background-image: var(--zen-essential-tab-icon);
+          background-position: center;
+          background-repeat: no-repeat;
+          background-size: 100% 100%;
+          background-clip: border-box;
+          filter: blur(18px) saturate(1.85) contrast(1.1) brightness(1.15);
+          mask-image: linear-gradient(black 0 0);
+          mask-clip: content-box;
+          mask-composite: add;
+          fill: currentColor;
+          -moz-context-properties: fill, fill-opacity;
+          transition: filter 0.2s ease;
+          pointer-events: none;
+
+          @media (prefers-reduced-motion: reduce) {
+            transition: none;
+          }
+        }
+      }
+    }
+
+    &:hover > .arc-essential-glow > .arc-essential-glow-ring::after {
+      filter: blur(18px) saturate(2) contrast(1.12) brightness(1.22);
+    }
+
+    &:has(.tab-close-button:hover, .tab-reset-button:hover)
+      > .arc-essential-glow {
+      opacity: 0 !important;
+    }
+  }
+
+  /* Account for 2px tab-group padding and dual favicons on split-view Essentials */
+  &
+    .zen-essentials-container
+    > tab-group[split-view-group][zen-essential="true"]:where(
+      [hasactivetab],
+      [selected]
+    ):not([drag-image])
+    > .arc-essential-glow {
+    inset: calc(2px + var(--tab-margin-block, 2px) - var(--_arc-ess-extent));
+
+    > .arc-essential-glow-ring::after {
+      background-image:
+        var(--zen-essential-tab-icon),
+        var(--zen-essential-tab-icon-secondary, var(--zen-essential-tab-icon));
+      background-position:
+        left center,
+        right center;
+      background-size:
+        50% 100%,
+        50% 100%;
+    }
+  }
+}
+
+:root:not([zen-sidebar-expanded="true"])
+  #zen-essentials[arc-essentials-glow="true"]
+  .zen-essentials-container
+  > .tabbrowser-tab[zen-essential="true"][visuallyselected]
+  > .arc-essential-glow {
+  width: calc(
+    var(--tab-collapsed-background-width) + 2 * var(--_arc-ess-extent)
+  );
+  margin-inline: auto;
+  left: 0;
+  right: 0;
 }
 
 /* ACTIVE PINNED & REGULAR TAB FAVICON GLOW */
@@ -237,7 +395,7 @@ tab[label$=".pdf"] img.tab-icon-image {
       corner-shape: inherit;
       overflow: hidden;
       z-index: 0;
-      opacity: var(--arc-tab-glow-opacity, 1);
+      opacity: var(--arc-tab-glow-opacity, 0.5);
       transition: opacity 0.18s ease;
       pointer-events: none !important;
 
@@ -843,17 +1001,28 @@ tab[pending="true"]:hover {
   transform: translateY(2px) scale(1.2) !important;
 }
 
-#tabbrowser-tabpanels[zen-split-view="true"] .browserSidebarContainer {
+#tabbrowser-tabpanels[zen-split-view="true"]
+  > .browserSidebarContainer[zen-split="true"] {
   outline: none !important;
   /* Remove default outline */
   box-shadow:
     0 0 0 2px light-dark(rgb(0 0 0 / 0%), rgb(69 69 69 / 0%)),
     0 4px 10px light-dark(rgb(0 0 0 / 30%), rgb(69 69 69 / 30%)) !important;
-  transition: box-shadow 0.35s ease !important;
+  transition: box-shadow 0.25s ease !important;
+}
+
+#tabbrowser-tabpanels[zen-split-view="true"]:not(
+    .zen-split-view-no-transition,
+    [zen-split-resizing]
+  )
+  > .browserSidebarContainer[zen-split="true"]:not([zen-split-dragging]) {
+  transition:
+    inset 0.15s ease,
+    box-shadow 0.25s ease !important;
 }
 
 #tabbrowser-tabpanels[zen-split-view="true"]
-  .browserSidebarContainer.deck-selected {
+  > .browserSidebarContainer[zen-split="true"].deck-selected {
   box-shadow:
     0 0 0 2px light-dark(rgb(0 0 0 / 50%), rgb(69 69 69 / 50%)),
     0 4px 10px light-dark(rgb(0 0 0 / 50%), rgb(0 0 0 / 50%)) !important;
@@ -875,7 +1044,7 @@ tab[pending="true"]:hover {
 }
 /* ------------------ Split View Tab Group Styling -------------------- */
 
-tab-group[split-view-group] {
+tab-group[split-view-group]:not([zen-essential="true"]) {
   & .tab-content {
     margin-left: 4px !important;
   }
@@ -898,11 +1067,11 @@ tab-group[split-view-group] {
   &::after {
     content: "";
     position: absolute;
-    top: 6px;
-    bottom: 6px;
+    top: 14px;
+    bottom: 14px;
     left: 2px;
     width: 3px;
-    background-color: var(--tab-selected-bgcolor, #0060df);
+    background-color: var(--zen-primary-color) !important;
     border-radius: 2px;
     transition:
       width 0.2s ease-out,
@@ -920,7 +1089,10 @@ tab-group[split-view-group] {
 
   /* --- Selected State --- */
   /* Applies when a tab inside the group is the active/selected tab. */
-  &:has(.tabbrowser-tab:is([selected="true"], [visuallyselected="true"])) {
+  &:is(
+    [hasactivetab],
+    :has(.tabbrowser-tab:is([selected], [visuallyselected]))
+  ) {
     background-color: light-dark(
       rgb(69 69 69 / 55%),
       rgb(0 0 0 / 35%)
@@ -939,12 +1111,9 @@ tab-group[split-view-group] {
   /* The bar disappears when the group is interacted with or contains the active tab. */
   &:is(
     :hover,
+    [hasactivetab],
     :has(
-      .tabbrowser-tab:is(
-        [selected="true"],
-        [visuallyselected="true"],
-        [multiselected="true"]
-      )
+      .tabbrowser-tab:is([selected], [visuallyselected], [multiselected])
     ),
     :has(> tab-group-tab[selected="true"])
   ) {

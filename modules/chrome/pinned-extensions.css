@@ -159,3 +159,321 @@
     }
   }
 }
+
+/* ----- ESSENTIALS-STYLE ICON GRADIENT & OUTSET GLOW (ALL MODES) ----- */
+.arc-pinned-ext-bg,
+.arc-pinned-ext-glow {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+:root[arc-pinned-extensions-gradient="true"]
+  :is(
+    #TabsToolbar,
+    #TabsToolbar > .toolbar-items,
+    #TabsToolbar-customization-target,
+    #zen-overflow-extensions-list,
+    #nav-bar-customization-target,
+    #zen-sidebar-top-buttons-customization-target,
+    #zen-sidebar-foot-buttons
+  ) {
+  overflow: visible !important;
+}
+
+:root[arc-pinned-extensions-gradient="true"]:not([customizing])
+  :is(
+    #TabsToolbar-customization-target,
+    #zen-overflow-extensions-list,
+    #nav-bar-customization-target,
+    #zen-sidebar-top-buttons-customization-target,
+    #zen-sidebar-foot-buttons
+  )
+  > toolbaritem.unified-extensions-item[arc-has-ext-icon="true"] {
+  --_arc-ext-radius: min(calc(var(--arc-border-radius, 12px) - 0.5px), 16px);
+  --_arc-ext-rim: 2px;
+  --_arc-ext-bleed: 28px;
+
+  position: relative !important;
+  overflow: visible !important;
+  z-index: auto !important;
+  isolation: auto !important;
+  border-radius: var(--_arc-ext-radius) !important;
+  corner-shape: superellipse(var(--zen-squircle-value));
+
+  > .unified-extensions-item-row-wrapper,
+  .unified-extensions-item-action-button {
+    position: relative !important;
+    z-index: 2 !important;
+    overflow: visible !important;
+  }
+
+  > .arc-pinned-ext-bg {
+    position: absolute !important;
+    inset: 0 !important;
+    border-radius: inherit !important;
+    corner-shape: superellipse(var(--zen-squircle-value));
+    overflow: hidden !important;
+    isolation: isolate !important;
+    z-index: 1 !important;
+    opacity: 1;
+    transition: opacity 0.2s ease;
+    pointer-events: none !important;
+    box-shadow:
+      var(--zen-essential-tab-selected-shadow, 0 1px 4px rgb(0 0 0 / 18%)),
+      inset 0 0 0 1px light-dark(rgb(0 0 0 / 6%), rgb(255 255 255 / 10%)) !important;
+
+    @starting-style {
+      opacity: 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: calc(-1 * var(--_arc-ext-bleed));
+      background-image: var(--arc-pinned-ext-icon);
+      background-position: center;
+      background-repeat: no-repeat;
+      background-size: 100% 100%;
+      background-clip: border-box;
+      filter: blur(16px) saturate(1.65) contrast(1.06) brightness(1.05);
+      fill: currentColor;
+      -moz-context-properties: fill, fill-opacity;
+      z-index: -1;
+      transition:
+        filter 0.2s ease,
+        opacity 0.25s ease;
+      pointer-events: none;
+
+      @media (prefers-reduced-motion: reduce) {
+        transition: none;
+      }
+    }
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      margin: var(--_arc-ext-rim);
+      border-radius: max(0px, calc(var(--_arc-ext-radius) - var(--_arc-ext-rim)));
+      corner-shape: superellipse(var(--zen-squircle-value));
+      z-index: 0;
+      opacity: var(
+        --arc-pinned-extensions-opacity-val,
+        var(--arc-pinned-extensions-opacity, 0.5)
+      );
+      background-color: light-dark(
+        rgb(255 255 255 / 88%),
+        rgb(8 10 14 / 80%)
+      );
+      background-image: linear-gradient(
+        150deg,
+        light-dark(rgb(255 255 255 / 35%), rgb(255 255 255 / 10%)) 0%,
+        transparent 50%,
+        light-dark(rgb(0 0 0 / 4%), rgb(0 0 0 / 28%)) 100%
+      );
+      box-shadow: inset 0 1px 0
+        light-dark(rgb(255 255 255 / 55%), rgb(255 255 255 / 12%));
+      transition:
+        background-color 0.2s ease,
+        opacity 0.2s ease;
+      pointer-events: none;
+
+      @media (prefers-reduced-motion: reduce) {
+        transition: none;
+      }
+    }
+  }
+
+  &:is(
+      [open="true"],
+      [open],
+      :has(
+        .unified-extensions-item-action-button:is(
+          [open="true"],
+          [open],
+          [checked="true"]
+        )
+      )
+    ) {
+    background: transparent !important;
+    background-color: transparent !important;
+    box-shadow: none !important;
+
+    > .unified-extensions-item-row-wrapper,
+    .unified-extensions-item-action-button {
+      width: 100% !important;
+      height: 100% !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      justify-content: center !important;
+      align-items: center !important;
+      background: transparent !important;
+      background-color: transparent !important;
+      box-shadow: none !important;
+      --toolbarbutton-hover-background: transparent !important;
+      --toolbarbutton-active-background: transparent !important;
+    }
+
+    .toolbarbutton-badge-stack,
+    .toolbarbutton-icon {
+      background: transparent !important;
+      background-color: transparent !important;
+      box-shadow: none !important;
+    }
+
+    > .arc-pinned-ext-bg {
+      display: block !important;
+    }
+  }
+}
+
+@media (-moz-pref("arc-pinned-extensions-mod")) {
+  :root[arc-pinned-extensions-gradient="true"]:not([customizing])
+    #TabsToolbar-customization-target
+    > toolbaritem.unified-extensions-item[arc-has-ext-icon="true"] {
+    --_arc-ext-radius: min(calc(var(--arc-border-radius, 12px) + 1px), 16px);
+  }
+}
+
+@media not (-moz-pref("arc-pinned-extensions-mod")) {
+  :root[arc-pinned-extensions-gradient="true"]:not([customizing])
+    #TabsToolbar-customization-target
+    > toolbaritem.unified-extensions-item[arc-has-ext-icon="true"] {
+    min-height: 32px !important;
+    margin-block: 2px !important;
+    padding: 0 !important;
+
+    .toolbarbutton-badge {
+      width: auto !important;
+    }
+
+    .toolbarbutton-badge:is(:not([value]), [value=""]) {
+      display: none !important;
+    }
+  }
+}
+
+:root[arc-pinned-extensions-gradient="true"]:not([customizing])
+  #zen-overflow-extensions-list
+  > toolbaritem.unified-extensions-item[arc-has-ext-icon="true"] {
+  --_arc-ext-radius: min(calc(var(--arc-border-radius, 12px) - 0.5px), 13px);
+  --_arc-ext-rim: 1.5px;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+:root[arc-pinned-extensions-gradient="true"]:not([customizing])
+  :is(
+    #nav-bar-customization-target,
+    #zen-sidebar-top-buttons-customization-target,
+    #zen-sidebar-foot-buttons
+  )
+  > toolbaritem.unified-extensions-item[arc-has-ext-icon="true"] {
+  min-width: 28px !important;
+  min-height: 28px !important;
+  margin-inline: 1px !important;
+}
+
+/* Outset icon glow layer */
+:root[arc-pinned-extensions-gradient="true"][arc-pinned-extensions-glow="true"]:not(
+    [customizing]
+  )
+  :is(
+    #TabsToolbar-customization-target,
+    #zen-overflow-extensions-list,
+    #nav-bar-customization-target,
+    #zen-sidebar-top-buttons-customization-target,
+    #zen-sidebar-foot-buttons
+  )
+  > toolbaritem.unified-extensions-item[arc-has-ext-icon="true"] {
+  --_arc-ext-glow: var(--arc-pinned-extensions-glow-strength, 1);
+  --_arc-ext-extent: calc(4.5px * var(--_arc-ext-glow));
+  --_arc-ext-core: calc(1.25px * var(--_arc-ext-glow));
+  --_arc-ext-tuck: min(0.5px, var(--_arc-ext-extent));
+
+  > .arc-pinned-ext-glow {
+    position: absolute !important;
+    box-sizing: border-box !important;
+    border: 0 !important;
+    inset: calc(-1 * var(--_arc-ext-extent));
+    padding: calc(var(--_arc-ext-extent) + var(--_arc-ext-tuck));
+    border-radius: calc(var(--_arc-ext-radius) + var(--_arc-ext-extent));
+    corner-shape: superellipse(var(--zen-squircle-value));
+    overflow: hidden !important;
+    z-index: 0 !important;
+    mask-image: linear-gradient(black 0 0), linear-gradient(black 0 0);
+    mask-clip: content-box, border-box;
+    mask-composite: exclude;
+    opacity: min(1, calc(0.92 * var(--_arc-ext-glow)));
+    transition: opacity 0.2s ease;
+    pointer-events: none !important;
+
+    @starting-style {
+      opacity: 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+
+    > .arc-pinned-ext-glow-ring {
+      position: absolute;
+      box-sizing: border-box !important;
+      border: 0 !important;
+      inset: calc(var(--_arc-ext-extent) - var(--_arc-ext-core));
+      overflow: visible;
+      filter: blur(calc(1.75px * var(--_arc-ext-glow)));
+      pointer-events: none;
+
+      &::after {
+        content: "";
+        position: absolute;
+        box-sizing: border-box !important;
+        border: 0 !important;
+        inset: calc(-1 * var(--_arc-ext-bleed));
+        padding: var(--_arc-ext-bleed);
+        border-radius: calc(
+          var(--_arc-ext-radius) + var(--_arc-ext-bleed) +
+            var(--_arc-ext-core)
+        );
+        corner-shape: superellipse(var(--zen-squircle-value));
+        background-image: var(--arc-pinned-ext-icon);
+        background-position: center;
+        background-repeat: no-repeat;
+        background-size: 100% 100%;
+        background-clip: border-box;
+        filter: blur(15px) saturate(1.85) contrast(1.1) brightness(1.15);
+        mask-image: linear-gradient(black 0 0);
+        mask-clip: content-box;
+        mask-composite: add;
+        fill: currentColor;
+        -moz-context-properties: fill, fill-opacity;
+        transition: filter 0.2s ease;
+        pointer-events: none;
+
+        @media (prefers-reduced-motion: reduce) {
+          transition: none;
+        }
+      }
+    }
+  }
+
+  &:is(
+      [open="true"],
+      [open],
+      :has(
+        .unified-extensions-item-action-button:is(
+          [open="true"],
+          [open],
+          [checked="true"]
+        )
+      )
+    )
+    > .arc-pinned-ext-glow {
+    display: block !important;
+  }
+}

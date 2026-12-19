@@ -396,8 +396,15 @@
     "type": "string",
     "property": "arc-essentials-opacity",
     "label": "Custom favicon gradient *opacity* on Essentials",
-    "defaultValue": "0.6",
-    "placeholder": "0.6"
+    "defaultValue": "0.5",
+    "placeholder": "0.5"
+  },
+  {
+    "type": "string",
+    "property": "arc-essentials-glow",
+    "label": "Outset favicon *glow* on active Essentials (~enter value between 0 and 2; 0 disables glow~).",
+    "defaultValue": "1",
+    "placeholder": "1"
   },
   {
     "type": "dropdown",
@@ -440,8 +447,8 @@
     "type": "string",
     "property": "arc-pinned-tab-favicon-glow-opacity",
     "label": "Active *pinned tab* favicon glow *opacity* (~enter value between 0 and 1~).",
-    "defaultValue": "1",
-    "placeholder": "0.8"
+    "defaultValue": "0.5",
+    "placeholder": "0.5"
   },
   {
     "type": "string",
@@ -491,8 +498,8 @@
     "type": "string",
     "property": "arc-regular-tab-favicon-glow-opacity",
     "label": "Active *regular tab* favicon glow *opacity* (~enter value between 0 and 1~).",
-    "defaultValue": "1",
-    "placeholder": "0.8"
+    "defaultValue": "0.5",
+    "placeholder": "0.5"
   },
   {
     "type": "string",
@@ -618,6 +625,26 @@
     "type": "checkbox",
     "property": "arc-pinned-extensions-badge",
     "label": "Enable *badge/text* on pinned extensions."
+  },
+  {
+    "type": "checkbox",
+    "property": "arc-pinned-extensions-gradient",
+    "label": "Enable *Essentials-like icon color gradient* on pinned extensions (~works even when Pinned Extensions UI is disabled~).",
+    "defaultValue": true
+  },
+  {
+    "type": "string",
+    "property": "arc-pinned-extensions-opacity",
+    "label": "Custom icon gradient *opacity* on pinned extensions (~enter value between 0 and 1~).",
+    "defaultValue": "0.5",
+    "placeholder": "0.5"
+  },
+  {
+    "type": "string",
+    "property": "arc-pinned-extensions-glow",
+    "label": "Outset icon *glow* on pinned extensions (~enter value between 0 and 2; 0 disables glow~).",
+    "defaultValue": "1",
+    "placeholder": "1"
   },
   {
     "type": "checkbox",

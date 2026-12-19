@@ -66,11 +66,11 @@
   }
   /* ------------------- Vertical Bar for Tab Group ------------------- */
 
-  .tab-group-container {
+  :not(tab-group[split-view-group]) > .tab-group-container {
     position: relative; /* required for pseudo-element */
   }
 
-  .tab-group-container::after {
+  :not(tab-group[split-view-group]) > .tab-group-container::after {
     content: "";
     position: absolute;
     top: 5px;
