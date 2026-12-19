@@ -80,31 +80,595 @@ tab[label$=".pdf"] img.tab-icon-image {
   ) !important;
 }
 
-#zen-essentials-container .tabbrowser-tab {
+#zen-essentials .zen-essentials-container > .tabbrowser-tab[zen-essential="true"] {
   @media (-moz-pref("zen.theme.essentials-favicon-bg")) {
-    &[visuallyselected] .tab-background {
+    &[visuallyselected] > .tab-stack > .tab-background {
+      background: transparent !important;
+      isolation: isolate !important;
+      box-shadow:
+        var(--zen-essential-tab-selected-shadow),
+        inset 0 0 0 1px light-dark(rgb(0 0 0 / 6%), rgb(255 255 255 / 10%)) !important;
+
       &::after {
-        left: -50% !important;
-        top: -50% !important;
-        width: 200% !important;
-        height: 200% !important;
-        filter: blur(20px) !important;
+        inset: calc(-1 * var(--zen-essential-backdrop-bleed, 40px)) !important;
+        width: auto !important;
+        height: auto !important;
+        padding: 0 !important;
+        border-radius: 0 !important;
+        mask: none !important;
+        background-color: transparent !important;
+        background-image: var(--zen-essential-tab-icon) !important;
+        background-position: center !important;
+        background-repeat: no-repeat !important;
+        background-size: 100% 100% !important;
+        background-clip: border-box !important;
+        filter: blur(20px) saturate(1.6) contrast(1.06) brightness(1.05) !important;
+        transition:
+          filter 0.2s ease,
+          opacity 0.25s ease !important;
       }
 
       &::before {
-        mask-image: none !important;
+        mask: none !important;
         background-color: light-dark(
-          color-mix(in srgb, #fff 65%, transparent),
-          color-mix(in srgb, #000 55%, transparent)
+          rgb(255 255 255 / 88%),
+          rgb(8 10 14 / 80%)
         ) !important;
+        background-image: linear-gradient(
+          150deg,
+          light-dark(rgb(255 255 255 / 35%), rgb(255 255 255 / 10%)) 0%,
+          transparent 50%,
+          light-dark(rgb(0 0 0 / 4%), rgb(0 0 0 / 28%)) 100%
+        ) !important;
+        box-shadow: inset 0 1px 0
+          light-dark(rgb(255 255 255 / 55%), rgb(255 255 255 / 12%)) !important;
+        transition:
+          background-color 0.2s ease,
+          opacity 0.2s ease !important;
       }
     }
 
-    &[visuallyselected]:hover .tab-background::before {
-      background-color: light-dark(
-        color-mix(in srgb, #fff 55%, transparent),
-        color-mix(in srgb, #000 65%, transparent)
-      ) !important;
+    &[visuallyselected]:not(
+        :has(.tab-close-button:hover, .tab-reset-button:hover)
+      )
+      > .tab-stack
+      > .tab-background::after {
+      opacity: 1 !important;
+    }
+
+    &[visuallyselected]:hover > .tab-stack > .tab-background {
+      &::after {
+        filter: blur(20px) saturate(1.75) contrast(1.08) brightness(1.12) !important;
+      }
+
+      &::before {
+        background-color: light-dark(
+          rgb(255 255 255 / 76%),
+          rgb(8 10 14 / 68%)
+        ) !important;
+      }
+    }
+  }
+}
+
+#zen-essentials
+  .zen-essentials-container
+  > tab-group[split-view-group][zen-essential="true"] {
+  @media (-moz-pref("zen.theme.essentials-favicon-bg")) {
+    &:where([hasactivetab], [drag-image][selected]) > .tab-group-container {
+      &::after {
+        inset: calc(-1 * var(--zen-essential-backdrop-bleed, 40px)) !important;
+        width: auto !important;
+        height: auto !important;
+        padding: 0 !important;
+        border-radius: 0 !important;
+        mask: none !important;
+        background-color: transparent !important;
+        background-clip: border-box !important;
+        filter: blur(20px) saturate(1.6) contrast(1.06) brightness(1.05) !important;
+        transition: filter 0.2s ease !important;
+      }
+
+      & > .tabbrowser-tab {
+        background-color: color-mix(
+          in srgb,
+          light-dark(rgb(255 255 255), rgb(8 10 14))
+            clamp(0%, calc(82% * var(--arc-essentials-opacity, 0.6)), 100%),
+          transparent
+        ) !important;
+        transition: background-color 0.2s ease !important;
+
+        & .tab-background {
+          background: transparent !important;
+          box-shadow: none !important;
+        }
+      }
+    }
+
+    &:where([hasactivetab], [drag-image][selected]):hover
+      > .tab-group-container {
+      &::after {
+        filter: blur(20px) saturate(1.75) contrast(1.08) brightness(1.12) !important;
+      }
+
+      & > .tabbrowser-tab {
+        background-color: color-mix(
+          in srgb,
+          light-dark(rgb(255 255 255), rgb(8 10 14))
+            clamp(0%, calc(70% * var(--arc-essentials-opacity, 0.6)), 100%),
+          transparent
+        ) !important;
+      }
+    }
+  }
+}
+
+/* ACTIVE PINNED & REGULAR TAB FAVICON GLOW */
+.arc-tab-glow {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+#tabbrowser-tabs
+  .tabbrowser-tab[visuallyselected][arc-tab-glow]:not(
+    [zen-essential],
+    [zen-empty-tab],
+    .tabbrowser-tab .tabbrowser-tab
+  ) {
+  > .tab-stack > .tab-background {
+    --_arc-glow-bleed: 32px;
+    --_arc-glow-rim: 1.25px;
+    --_arc-glow-spread: var(--arc-tab-glow-spread, 1);
+    --_arc-glow-radius: min(
+      var(--border-radius-medium, 12px),
+      calc(var(--tab-min-height, 32px) / 2)
+    );
+
+    position: relative !important;
+    isolation: isolate !important;
+
+    > .arc-tab-glow {
+      display: block !important;
+      position: absolute !important;
+      box-sizing: border-box !important;
+      border: 0 !important;
+      inset: 0;
+      border-radius: inherit;
+      corner-shape: inherit;
+      overflow: hidden;
+      z-index: 0;
+      opacity: var(--arc-tab-glow-opacity, 1);
+      transition: opacity 0.18s ease;
+      pointer-events: none !important;
+
+      @starting-style {
+        opacity: 0;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        transition: none;
+      }
+
+      /* Crisp curved perimeter gradient rim (inset modes 1-5) */
+      &::before {
+        content: "";
+        position: absolute;
+        box-sizing: border-box !important;
+        border: 0 !important;
+        inset: calc(-1 * var(--_arc-glow-bleed));
+        padding: calc(var(--_arc-glow-bleed) + var(--_arc-glow-rim));
+        border-radius: calc(var(--_arc-glow-radius) + var(--_arc-glow-bleed));
+        corner-shape: inherit;
+        background-image: var(--arc-tab-icon);
+        background-position: center;
+        background-repeat: no-repeat;
+        background-size: 100% 100%;
+        background-clip: border-box;
+        filter: blur(16px) saturate(1.75) contrast(1.08) brightness(1.08);
+        mask-image: linear-gradient(black 0 0), linear-gradient(black 0 0);
+        mask-clip: content-box, border-box;
+        mask-composite: exclude;
+        fill: currentColor;
+        -moz-context-properties: fill, fill-opacity;
+        opacity: 0.92;
+        pointer-events: none;
+      }
+
+      /* Soft ambient / blurred glow layer */
+      > .arc-tab-glow-ring {
+        position: absolute;
+        box-sizing: border-box !important;
+        border: 0 !important;
+        inset: 0;
+        overflow: visible;
+        pointer-events: none;
+
+        &::after {
+          content: "";
+          position: absolute;
+          box-sizing: border-box !important;
+          border: 0 !important;
+          inset: calc(-1 * var(--_arc-glow-bleed));
+          padding: 0;
+          border-radius: 0;
+          corner-shape: inherit;
+          background-image: var(--arc-tab-icon);
+          background-position: center;
+          background-repeat: no-repeat;
+          background-size: 100% 100%;
+          background-clip: border-box;
+          filter: blur(16px) saturate(1.75) contrast(1.08) brightness(1.08);
+          fill: currentColor;
+          -moz-context-properties: fill, fill-opacity;
+          pointer-events: none;
+        }
+      }
+    }
+  }
+
+  /* 1: Inset Glow (All Sides) */
+  &[arc-tab-glow="1"] > .tab-stack > .tab-background > .arc-tab-glow {
+    mask: none;
+
+    > .arc-tab-glow-ring {
+      filter: blur(calc(2.6px * var(--_arc-glow-spread)));
+      opacity: 0.85;
+      mask: none;
+
+      &::after {
+        padding: calc(
+          var(--_arc-glow-bleed) + 1.4px * var(--_arc-glow-spread)
+        );
+        border-radius: calc(var(--_arc-glow-radius) + var(--_arc-glow-bleed));
+        mask-image: linear-gradient(black 0 0), linear-gradient(black 0 0);
+        mask-clip: content-box, border-box;
+        mask-composite: exclude;
+      }
+    }
+  }
+
+  /* 2: Inset Glow (Left) — fades completely before tab label (~35px) at spread=1 */
+  &[arc-tab-glow="2"] > .tab-stack > .tab-background {
+    --_arc-glow-rim: 1.5px;
+
+    > .arc-tab-glow {
+      mask-image: linear-gradient(
+        to right,
+        black 0,
+        black calc(3px * var(--_arc-glow-spread)),
+        rgb(0 0 0 / 82%) calc(10px * var(--_arc-glow-spread)),
+        rgb(0 0 0 / 45%) calc(18px * var(--_arc-glow-spread)),
+        rgb(0 0 0 / 14%) calc(26px * var(--_arc-glow-spread)),
+        transparent calc(32px * var(--_arc-glow-spread))
+      );
+
+      &:dir(rtl) {
+        mask-image: linear-gradient(
+          to left,
+          black 0,
+          black calc(3px * var(--_arc-glow-spread)),
+          rgb(0 0 0 / 82%) calc(10px * var(--_arc-glow-spread)),
+          rgb(0 0 0 / 45%) calc(18px * var(--_arc-glow-spread)),
+          rgb(0 0 0 / 14%) calc(26px * var(--_arc-glow-spread)),
+          transparent calc(32px * var(--_arc-glow-spread))
+        );
+      }
+
+      &::before {
+        inset-inline-end: auto;
+        width: calc(
+          var(--_arc-glow-bleed) * 2 + 44px * max(1, var(--_arc-glow-spread))
+        );
+      }
+
+      > .arc-tab-glow-ring {
+        opacity: 0.48;
+
+        &::after {
+          inset-inline-end: auto;
+          width: calc(
+            var(--_arc-glow-bleed) * 2 + 44px * max(1, var(--_arc-glow-spread))
+          );
+          mask: none;
+        }
+      }
+    }
+  }
+
+  /* 3: Inset Glow (Right) — fades within trailing padding/label fade zone at spread=1 */
+  &[arc-tab-glow="3"] > .tab-stack > .tab-background {
+    --_arc-glow-rim: 1.5px;
+
+    > .arc-tab-glow {
+      mask-image: linear-gradient(
+        to left,
+        black 0,
+        black calc(2.5px * var(--_arc-glow-spread)),
+        rgb(0 0 0 / 75%) calc(7px * var(--_arc-glow-spread)),
+        rgb(0 0 0 / 32%) calc(13px * var(--_arc-glow-spread)),
+        rgb(0 0 0 / 8%) calc(18px * var(--_arc-glow-spread)),
+        transparent calc(22px * var(--_arc-glow-spread))
+      );
+
+      &:dir(rtl) {
+        mask-image: linear-gradient(
+          to right,
+          black 0,
+          black calc(2.5px * var(--_arc-glow-spread)),
+          rgb(0 0 0 / 75%) calc(7px * var(--_arc-glow-spread)),
+          rgb(0 0 0 / 32%) calc(13px * var(--_arc-glow-spread)),
+          rgb(0 0 0 / 8%) calc(18px * var(--_arc-glow-spread)),
+          transparent calc(22px * var(--_arc-glow-spread))
+        );
+      }
+
+      &::before {
+        inset-inline-start: auto;
+        width: calc(
+          var(--_arc-glow-bleed) * 2 + 44px * max(1, var(--_arc-glow-spread))
+        );
+      }
+
+      > .arc-tab-glow-ring {
+        opacity: 0.48;
+
+        &::after {
+          inset-inline-start: auto;
+          width: calc(
+            var(--_arc-glow-bleed) * 2 + 44px * max(1, var(--_arc-glow-spread))
+          );
+          mask: none;
+        }
+      }
+    }
+  }
+
+  /* 4: Inset Glow (Top) — rim wraps rounded corners; wash clears tab text at spread=1 */
+  &[arc-tab-glow="4"] > .tab-stack > .tab-background {
+    --_arc-glow-rim: 1.5px;
+
+    > .arc-tab-glow {
+      mask-image: linear-gradient(
+        to bottom,
+        black 0,
+        black calc(3px * var(--_arc-glow-spread)),
+        rgb(0 0 0 / 70%) calc(7px * var(--_arc-glow-spread)),
+        rgb(0 0 0 / 20%) calc(11px * var(--_arc-glow-spread)),
+        transparent calc(14px * var(--_arc-glow-spread))
+      );
+
+      > .arc-tab-glow-ring {
+        opacity: 0.58;
+        mask-image: linear-gradient(
+          to bottom,
+          black 0,
+          rgb(0 0 0 / 60%) calc(3px * var(--_arc-glow-spread)),
+          rgb(0 0 0 / 18%) calc(6px * var(--_arc-glow-spread)),
+          transparent calc(9px * var(--_arc-glow-spread))
+        );
+
+        &::after {
+          mask: none;
+        }
+      }
+    }
+  }
+
+  /* 5: Inset Glow (Bottom) — rim wraps rounded corners; wash clears tab text at spread=1 */
+  &[arc-tab-glow="5"] > .tab-stack > .tab-background {
+    --_arc-glow-rim: 1.5px;
+
+    > .arc-tab-glow {
+      mask-image: linear-gradient(
+        to top,
+        black 0,
+        black calc(3px * var(--_arc-glow-spread)),
+        rgb(0 0 0 / 70%) calc(7px * var(--_arc-glow-spread)),
+        rgb(0 0 0 / 20%) calc(11px * var(--_arc-glow-spread)),
+        transparent calc(14px * var(--_arc-glow-spread))
+      );
+
+      > .arc-tab-glow-ring {
+        opacity: 0.58;
+        mask-image: linear-gradient(
+          to top,
+          black 0,
+          rgb(0 0 0 / 60%) calc(3px * var(--_arc-glow-spread)),
+          rgb(0 0 0 / 18%) calc(6px * var(--_arc-glow-spread)),
+          transparent calc(9px * var(--_arc-glow-spread))
+        );
+
+        &::after {
+          mask: none;
+        }
+      }
+    }
+  }
+
+  /* 6: Outset Glow (All Sides) — tightly bounded within the 4px inter-tab gap */
+  &[arc-tab-glow="6"]:not(:hover) {
+    z-index: 1 !important;
+  }
+
+  &[arc-tab-glow="6"] > .tab-stack {
+    overflow: visible !important;
+
+    > .tab-background {
+      overflow: visible !important;
+
+      > .tab-loading-burst {
+        overflow: hidden !important;
+        border-radius: inherit !important;
+      }
+
+      > .arc-tab-glow {
+        --_arc-outset-extent: calc(3.2px * var(--_arc-glow-spread));
+        --_arc-outset-core: calc(1px * var(--_arc-glow-spread));
+        --_arc-outset-tuck: min(0.4px, var(--_arc-outset-extent));
+
+        inset: calc(-1 * var(--_arc-outset-extent));
+        padding: calc(var(--_arc-outset-extent) + var(--_arc-outset-tuck));
+        border-radius: calc(
+          var(--_arc-glow-radius) + var(--_arc-outset-extent)
+        );
+        overflow: hidden;
+        z-index: -1;
+        mask-image: linear-gradient(black 0 0), linear-gradient(black 0 0);
+        mask-clip: content-box, border-box;
+        mask-composite: exclude;
+
+        &::before {
+          display: none;
+        }
+
+        > .arc-tab-glow-ring {
+          inset: calc(var(--_arc-outset-extent) - var(--_arc-outset-core));
+          filter: blur(calc(1px * var(--_arc-glow-spread)));
+          opacity: 0.96;
+          mask: none;
+
+          &::after {
+            padding: var(--_arc-glow-bleed);
+            border-radius: calc(
+              var(--_arc-glow-radius) + var(--_arc-glow-bleed) +
+                var(--_arc-outset-core)
+            );
+            filter: blur(16px) saturate(1.9) contrast(1.1) brightness(1.18);
+            mask-image: linear-gradient(black 0 0);
+            mask-clip: content-box;
+            mask-composite: add;
+          }
+        }
+      }
+    }
+  }
+
+  &[arc-tab-glow="6"][usercontextid] > .tab-stack > .tab-background::after {
+    clip-path: inset(0 round var(--_arc-glow-radius)) !important;
+  }
+}
+
+/* Match 12px border radius used by non-essential split-view child tabs */
+#tabbrowser-tabs
+  tab-group[split-view-group]:not([zen-essential])
+  .tabbrowser-tab[visuallyselected][arc-tab-glow]
+  > .tab-stack
+  > .tab-background {
+  --_arc-glow-radius: min(12px, calc(var(--tab-min-height, 32px) / 2));
+}
+
+/* Tighter vertical inset fade for compact UI density (28px tabs) */
+[uidensity="compact"]
+  #tabbrowser-tabs
+  .tabbrowser-tab[visuallyselected][arc-tab-glow]:not(
+    [zen-essential],
+    [zen-empty-tab],
+    .tabbrowser-tab .tabbrowser-tab
+  ) {
+  &[arc-tab-glow="1"] > .tab-stack > .tab-background {
+    --_arc-glow-rim: 1px;
+
+    > .arc-tab-glow > .arc-tab-glow-ring {
+      filter: blur(calc(2px * var(--_arc-glow-spread)));
+
+      &::after {
+        padding: calc(var(--_arc-glow-bleed) + 1px * var(--_arc-glow-spread));
+      }
+    }
+  }
+
+  &[arc-tab-glow="4"] > .tab-stack > .tab-background > .arc-tab-glow {
+    mask-image: linear-gradient(
+      to bottom,
+      black 0,
+      black calc(2px * var(--_arc-glow-spread)),
+      rgb(0 0 0 / 65%) calc(6px * var(--_arc-glow-spread)),
+      rgb(0 0 0 / 15%) calc(9px * var(--_arc-glow-spread)),
+      transparent calc(11px * var(--_arc-glow-spread))
+    );
+
+    > .arc-tab-glow-ring {
+      mask-image: linear-gradient(
+        to bottom,
+        black 0,
+        rgb(0 0 0 / 55%) calc(2.5px * var(--_arc-glow-spread)),
+        rgb(0 0 0 / 15%) calc(5px * var(--_arc-glow-spread)),
+        transparent calc(7px * var(--_arc-glow-spread))
+      );
+    }
+  }
+
+  &[arc-tab-glow="5"] > .tab-stack > .tab-background > .arc-tab-glow {
+    mask-image: linear-gradient(
+      to top,
+      black 0,
+      black calc(2px * var(--_arc-glow-spread)),
+      rgb(0 0 0 / 65%) calc(6px * var(--_arc-glow-spread)),
+      rgb(0 0 0 / 15%) calc(9px * var(--_arc-glow-spread)),
+      transparent calc(11px * var(--_arc-glow-spread))
+    );
+
+    > .arc-tab-glow-ring {
+      mask-image: linear-gradient(
+        to top,
+        black 0,
+        rgb(0 0 0 / 55%) calc(2.5px * var(--_arc-glow-spread)),
+        rgb(0 0 0 / 15%) calc(5px * var(--_arc-glow-spread)),
+        transparent calc(7px * var(--_arc-glow-spread))
+      );
+    }
+  }
+}
+
+/* Narrower horizontal inset fade on collapsed icon-only sidebar (~36px tabs) */
+:root:not([zen-sidebar-expanded="true"])
+  #tabbrowser-tabs
+  .tabbrowser-tab[visuallyselected][arc-tab-glow]:not(
+    [zen-essential],
+    [zen-empty-tab],
+    .tabbrowser-tab .tabbrowser-tab
+  ) {
+  &[arc-tab-glow="2"] > .tab-stack > .tab-background > .arc-tab-glow {
+    mask-image: linear-gradient(
+      to right,
+      black 0,
+      black calc(2px * var(--_arc-glow-spread)),
+      rgb(0 0 0 / 70%) calc(8px * var(--_arc-glow-spread)),
+      rgb(0 0 0 / 20%) calc(14px * var(--_arc-glow-spread)),
+      transparent calc(20px * var(--_arc-glow-spread))
+    );
+
+    &:dir(rtl) {
+      mask-image: linear-gradient(
+        to left,
+        black 0,
+        black calc(2px * var(--_arc-glow-spread)),
+        rgb(0 0 0 / 70%) calc(8px * var(--_arc-glow-spread)),
+        rgb(0 0 0 / 20%) calc(14px * var(--_arc-glow-spread)),
+        transparent calc(20px * var(--_arc-glow-spread))
+      );
+    }
+  }
+
+  &[arc-tab-glow="3"] > .tab-stack > .tab-background > .arc-tab-glow {
+    mask-image: linear-gradient(
+      to left,
+      black 0,
+      black calc(2px * var(--_arc-glow-spread)),
+      rgb(0 0 0 / 70%) calc(7px * var(--_arc-glow-spread)),
+      rgb(0 0 0 / 20%) calc(13px * var(--_arc-glow-spread)),
+      transparent calc(18px * var(--_arc-glow-spread))
+    );
+
+    &:dir(rtl) {
+      mask-image: linear-gradient(
+        to right,
+        black 0,
+        black calc(2px * var(--_arc-glow-spread)),
+        rgb(0 0 0 / 70%) calc(7px * var(--_arc-glow-spread)),
+        rgb(0 0 0 / 20%) calc(13px * var(--_arc-glow-spread)),
+        transparent calc(18px * var(--_arc-glow-spread))
+      );
     }
   }
 }

@@ -63,6 +63,57 @@
   "use strict";
 
   const MEDIA_TOOLBAR_ID = "zen-media-controls-toolbar";
+  const MEDIA_BG_PREF = "arc-media-player-background";
+  const MEDIA_GLOW_PREF = "arc-mediaplayer-glow";
+
+  function readMediaBgMode() {
+    try {
+      const type = Services.prefs.getPrefType(MEDIA_BG_PREF);
+      if (type === Services.prefs.PREF_INT) {
+        return Services.prefs.getIntPref(MEDIA_BG_PREF, 1);
+      }
+      if (type === Services.prefs.PREF_STRING) {
+        const val = Number.parseInt(
+          Services.prefs.getStringPref(MEDIA_BG_PREF, "1"),
+          10,
+        );
+        if (Number.isInteger(val)) return val;
+      }
+    } catch (e) {}
+    return 1;
+  }
+
+  function readMediaGlow() {
+    try {
+      const type = Services.prefs.getPrefType(MEDIA_GLOW_PREF);
+      let val = Number.NaN;
+      if (type === Services.prefs.PREF_STRING) {
+        const raw = Services.prefs.getStringPref(MEDIA_GLOW_PREF, "").trim();
+        if (raw !== "") val = Number(raw);
+      } else if (type === Services.prefs.PREF_INT) {
+        val = Services.prefs.getIntPref(MEDIA_GLOW_PREF, 1);
+      }
+      if (Number.isFinite(val)) {
+        return Math.min(2, Math.max(0, val));
+      }
+    } catch (e) {}
+    return 1;
+  }
+
+  function syncMediaGlow() {
+    const toolbar = document.getElementById(MEDIA_TOOLBAR_ID);
+    if (!toolbar) return;
+    const glow = readMediaBgMode() === 1 ? readMediaGlow() : 0;
+    if (glow > 0) {
+      toolbar.style.setProperty("--arc-mediaplayer-glow-strength", String(glow));
+      if (toolbar.getAttribute("arc-media-glow") !== "true") {
+        toolbar.setAttribute("arc-media-glow", "true");
+      }
+    } else {
+      toolbar.removeAttribute("arc-media-glow");
+      toolbar.style.removeProperty("--arc-mediaplayer-glow-strength");
+    }
+  }
 
   /**
    * Extract cover art from MediaSession metadata, YouTube video ID, or tab icon.
@@ -359,6 +410,18 @@
       setTimeout(syncAllCards, 200);
     };
 
+    const glowPrefObserver = {
+      observe(_subject, topic) {
+        if (topic === "nsPref:changed") {
+          syncMediaGlow();
+        }
+      },
+    };
+    try {
+      Services.prefs.addObserver(MEDIA_BG_PREF, glowPrefObserver);
+      Services.prefs.addObserver(MEDIA_GLOW_PREF, glowPrefObserver);
+    } catch (e) {}
+
     window.addEventListener("TabAttrModified", onTabAttrModified);
     window.addEventListener("TabSelect", onTabSelect);
 
@@ -366,6 +429,10 @@
       "unload",
       () => {
         observer?.disconnect();
+        try {
+          Services.prefs.removeObserver(MEDIA_BG_PREF, glowPrefObserver);
+          Services.prefs.removeObserver(MEDIA_GLOW_PREF, glowPrefObserver);
+        } catch (e) {}
         window.removeEventListener("TabAttrModified", onTabAttrModified);
         window.removeEventListener("TabSelect", onTabSelect);
       },
@@ -373,6 +440,7 @@
     );
 
     // Initial check
+    syncMediaGlow();
     syncAllCards();
   }
 
@@ -2695,5 +2763,472 @@
       once: true,
     });
     window.addEventListener("load", ensureBackdropFilters, { once: true });
+  }
+})();
+
+/* ==========================================================================
+   MODULE 8: Active Pinned & Regular Tab Favicon Glow (arc-tab-favicon-glow)
+   --------------------------------------------------------------------------
+   Syncs the active (selected) pinned or regular tab's favicon URL into
+   `--arc-tab-icon` and sets `arc-tab-glow="1".."6"` based on the
+   `arc-pinned-tab-favicon-glow` and `arc-regular-tab-favicon-glow` prefs.
+   Injects a lightweight `.arc-tab-glow > .arc-tab-glow-ring` overlay inside
+   `.tab-background` only while a mode is enabled, leaving inactive/hovered
+   tabs untouched and removing all nodes/attributes when disabled.
+   ========================================================================== */
+(function () {
+  "use strict";
+
+  const XHTML_NS = "http://www.w3.org/1999/xhtml";
+  const PINNED_PREF = "arc-pinned-tab-favicon-glow";
+  const REGULAR_PREF = "arc-regular-tab-favicon-glow";
+  const PINNED_OPACITY_PREF = "arc-pinned-tab-favicon-glow-opacity";
+  const PINNED_SPREAD_PREF = "arc-pinned-tab-favicon-glow-spread";
+  const REGULAR_OPACITY_PREF = "arc-regular-tab-favicon-glow-opacity";
+  const REGULAR_SPREAD_PREF = "arc-regular-tab-favicon-glow-spread";
+  const OBSERVED_PREFS = [
+    PINNED_PREF,
+    REGULAR_PREF,
+    PINNED_OPACITY_PREF,
+    PINNED_SPREAD_PREF,
+    REGULAR_OPACITY_PREF,
+    REGULAR_SPREAD_PREF,
+  ];
+  const ATTR_GLOW = "arc-tab-glow";
+  const VAR_ICON = "--arc-tab-icon";
+  const VAR_OPACITY = "--arc-tab-glow-opacity";
+  const VAR_SPREAD = "--arc-tab-glow-spread";
+  const HOST_CLASS = "arc-tab-glow";
+  const RING_CLASS = "arc-tab-glow-ring";
+  const MAX_MODE = 6;
+  const IGNORED_ICONS = new Set([
+    "chrome://global/skin/icons/defaultFavicon.svg",
+    "chrome://browser/skin/zen-icons/blank.svg",
+  ]);
+  const WATCHED_ATTRS = new Set([
+    "image",
+    "pinned",
+    "selected",
+    "visuallyselected",
+    "zen-essential",
+    "zen-empty-tab",
+    "pending",
+  ]);
+
+  let pinnedMode = 0;
+  let regularMode = 0;
+  let pinnedOpacity = 1;
+  let pinnedSpread = 1;
+  let regularOpacity = 1;
+  let regularSpread = 1;
+  let mutationObserver = null;
+  let retryTimer = null;
+  let retryCount = 0;
+  let initialized = false;
+  let destroyed = false;
+
+  function readMode(prefName) {
+    try {
+      const type = Services.prefs.getPrefType(prefName);
+      let val = 0;
+      if (type === Services.prefs.PREF_INT) {
+        val = Services.prefs.getIntPref(prefName, 0);
+      } else if (type === Services.prefs.PREF_STRING) {
+        val = Number.parseInt(Services.prefs.getStringPref(prefName, "0"), 10);
+      }
+      if (Number.isInteger(val) && val >= 0 && val <= MAX_MODE) {
+        return val;
+      }
+    } catch (e) {}
+    return 0;
+  }
+
+  function readNumber(prefName, fallback, min, max) {
+    try {
+      const type = Services.prefs.getPrefType(prefName);
+      let val = Number.NaN;
+      if (type === Services.prefs.PREF_STRING) {
+        const raw = Services.prefs.getStringPref(prefName, "").trim();
+        if (raw !== "") {
+          val = Number(raw);
+        }
+      } else if (type === Services.prefs.PREF_INT) {
+        val = Services.prefs.getIntPref(prefName, fallback);
+      }
+      if (Number.isFinite(val)) {
+        return Math.min(max, Math.max(min, val));
+      }
+    } catch (e) {}
+    return fallback;
+  }
+
+  function toCssUrl(rawUrl) {
+    if (typeof rawUrl !== "string") {
+      return null;
+    }
+    const trimmed = rawUrl.trim();
+    if (!trimmed || IGNORED_ICONS.has(trimmed)) {
+      return null;
+    }
+    const escaped = trimmed
+      .replace(/\\/g, "\\\\")
+      .replace(/"/g, '\\"')
+      .replace(/[\r\n]/g, "");
+    return `url("${escaped}")`;
+  }
+
+  function isTabElement(node) {
+    return Boolean(
+      node && node.nodeType === 1 && node.classList?.contains("tabbrowser-tab"),
+    );
+  }
+
+  function isEligibleTab(tab) {
+    if (!isTabElement(tab)) {
+      return false;
+    }
+    if (
+      tab.hasAttribute("zen-essential") ||
+      tab.hasAttribute("zen-empty-tab")
+    ) {
+      return false;
+    }
+    if (tab.parentElement?.closest?.(".tabbrowser-tab")) {
+      return false;
+    }
+    return true;
+  }
+
+  function isActiveTab(tab) {
+    return (
+      tab.hasAttribute("visuallyselected") ||
+      tab.hasAttribute("selected") ||
+      tab === window.gBrowser?.selectedTab
+    );
+  }
+
+  function ensureGlowHost(tab) {
+    const bg = tab.querySelector(":scope > .tab-stack > .tab-background");
+    if (!bg) {
+      return;
+    }
+    let host = bg.querySelector(`:scope > .${HOST_CLASS}`);
+    if (!host) {
+      host = document.createElementNS(XHTML_NS, "span");
+      host.className = HOST_CLASS;
+      host.setAttribute("aria-hidden", "true");
+      const ring = document.createElementNS(XHTML_NS, "span");
+      ring.className = RING_CLASS;
+      ring.setAttribute("aria-hidden", "true");
+      host.appendChild(ring);
+      bg.prepend(host);
+    } else if (!host.querySelector(`:scope > .${RING_CLASS}`)) {
+      const ring = document.createElementNS(XHTML_NS, "span");
+      ring.className = RING_CLASS;
+      ring.setAttribute("aria-hidden", "true");
+      host.appendChild(ring);
+    }
+  }
+
+  function clearTab(tab, removeNode = false) {
+    if (!isTabElement(tab)) {
+      return;
+    }
+    if (tab.hasAttribute(ATTR_GLOW)) {
+      tab.removeAttribute(ATTR_GLOW);
+    }
+    if (tab._arcTabGlowIconUrl !== undefined) {
+      tab.style.removeProperty(VAR_ICON);
+      delete tab._arcTabGlowIconUrl;
+    }
+    if (tab._arcTabGlowOpacity !== undefined) {
+      tab.style.removeProperty(VAR_OPACITY);
+      delete tab._arcTabGlowOpacity;
+    }
+    if (tab._arcTabGlowSpread !== undefined) {
+      tab.style.removeProperty(VAR_SPREAD);
+      delete tab._arcTabGlowSpread;
+    }
+    if (removeNode) {
+      tab
+        .querySelector(`:scope > .tab-stack > .tab-background > .${HOST_CLASS}`)
+        ?.remove();
+    }
+  }
+
+  function hasGlowState(tab) {
+    return (
+      tab.hasAttribute(ATTR_GLOW) ||
+      tab._arcTabGlowIconUrl !== undefined ||
+      tab._arcTabGlowOpacity !== undefined ||
+      tab._arcTabGlowSpread !== undefined
+    );
+  }
+
+  function syncTab(tab) {
+    if (destroyed || !isTabElement(tab)) {
+      return;
+    }
+    if (!isEligibleTab(tab)) {
+      if (hasGlowState(tab)) {
+        clearTab(tab, true);
+      }
+      return;
+    }
+    const isPinned = tab.hasAttribute("pinned");
+    const mode = isPinned ? pinnedMode : regularMode;
+    if (mode === 0) {
+      if (hasGlowState(tab)) {
+        clearTab(tab, true);
+      }
+      return;
+    }
+    if (!isActiveTab(tab)) {
+      if (hasGlowState(tab)) {
+        clearTab(tab, false);
+      }
+      return;
+    }
+    const rawIcon =
+      tab.getAttribute("image") || tab.iconImage?.getAttribute?.("src") || "";
+    const cssUrl = toCssUrl(rawIcon);
+    if (!cssUrl) {
+      clearTab(tab, false);
+      return;
+    }
+    ensureGlowHost(tab);
+    if (tab._arcTabGlowIconUrl !== cssUrl) {
+      tab.style.setProperty(VAR_ICON, cssUrl);
+      tab._arcTabGlowIconUrl = cssUrl;
+    }
+    const opacityStr = String(isPinned ? pinnedOpacity : regularOpacity);
+    if (tab._arcTabGlowOpacity !== opacityStr) {
+      tab.style.setProperty(VAR_OPACITY, opacityStr);
+      tab._arcTabGlowOpacity = opacityStr;
+    }
+    const spreadStr = String(isPinned ? pinnedSpread : regularSpread);
+    if (tab._arcTabGlowSpread !== spreadStr) {
+      tab.style.setProperty(VAR_SPREAD, spreadStr);
+      tab._arcTabGlowSpread = spreadStr;
+    }
+    const modeStr = String(mode);
+    if (tab.getAttribute(ATTR_GLOW) !== modeStr) {
+      tab.setAttribute(ATTR_GLOW, modeStr);
+    }
+  }
+
+  function syncActiveTabs() {
+    if (destroyed) {
+      return;
+    }
+    const seen = new Set();
+    const visit = (tab) => {
+      if (tab && !seen.has(tab)) {
+        seen.add(tab);
+        syncTab(tab);
+      }
+    };
+    visit(window.gBrowser?.selectedTab);
+    for (const tab of document.querySelectorAll(
+      `.tabbrowser-tab[visuallyselected], .tabbrowser-tab[${ATTR_GLOW}]`,
+    )) {
+      visit(tab);
+    }
+  }
+
+  function cleanupAllTabs() {
+    for (const tab of document.querySelectorAll(
+      `.tabbrowser-tab[${ATTR_GLOW}]`,
+    )) {
+      clearTab(tab, true);
+    }
+    for (const host of document.querySelectorAll(`.${HOST_CLASS}`)) {
+      const tab = host.closest(".tabbrowser-tab");
+      if (tab) {
+        clearTab(tab, true);
+      } else {
+        host.remove();
+      }
+    }
+  }
+
+  function updateObserver() {
+    if (destroyed) {
+      return;
+    }
+    const container = window.gBrowser?.tabContainer;
+    if (!container) {
+      return;
+    }
+    if (pinnedMode === 0 && regularMode === 0) {
+      if (mutationObserver) {
+        mutationObserver.disconnect();
+        mutationObserver = null;
+      }
+      return;
+    }
+    if (!mutationObserver) {
+      mutationObserver = new MutationObserver((records) => {
+        if (destroyed || (pinnedMode === 0 && regularMode === 0)) {
+          return;
+        }
+        const seen = new Set();
+        for (const record of records) {
+          const target = record.target;
+          if (!isTabElement(target) || seen.has(target)) {
+            continue;
+          }
+          if (isActiveTab(target) || target.hasAttribute(ATTR_GLOW)) {
+            seen.add(target);
+            syncTab(target);
+          }
+        }
+      });
+      mutationObserver.observe(container, {
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["image", "pinned", "zen-essential", "zen-empty-tab"],
+      });
+    }
+  }
+
+  function refreshAll() {
+    if (destroyed) {
+      return;
+    }
+    pinnedMode = readMode(PINNED_PREF);
+    regularMode = readMode(REGULAR_PREF);
+    pinnedOpacity = readNumber(PINNED_OPACITY_PREF, 1, 0, 1);
+    pinnedSpread = readNumber(PINNED_SPREAD_PREF, 1, 0, 2);
+    regularOpacity = readNumber(REGULAR_OPACITY_PREF, 1, 0, 1);
+    regularSpread = readNumber(REGULAR_SPREAD_PREF, 1, 0, 2);
+    updateObserver();
+    if (pinnedMode === 0 && regularMode === 0) {
+      cleanupAllTabs();
+    } else {
+      syncActiveTabs();
+    }
+  }
+
+  const prefObserver = {
+    observe(_subject, topic) {
+      if (topic === "nsPref:changed") {
+        refreshAll();
+      }
+    },
+  };
+
+  const onTabSelect = (event) => {
+    if (pinnedMode === 0 && regularMode === 0) {
+      return;
+    }
+    if (event.detail?.previousTab) {
+      syncTab(event.detail.previousTab);
+    }
+    syncTab(event.target);
+    syncActiveTabs();
+  };
+
+  const onTabAttrModified = (event) => {
+    if (pinnedMode === 0 && regularMode === 0) {
+      return;
+    }
+    const changed = event.detail?.changed;
+    if (!changed || changed.some((attr) => WATCHED_ATTRS.has(attr))) {
+      syncTab(event.target);
+    }
+  };
+
+  const onZenTabIconChanged = (event) => {
+    if (pinnedMode === 0 && regularMode === 0) {
+      return;
+    }
+    syncTab(event.detail?.tab || event.target);
+  };
+
+  const onTabLifecycle = (event) => {
+    if (pinnedMode === 0 && regularMode === 0) {
+      return;
+    }
+    syncTab(event.target);
+  };
+
+  const onWorkspaceChange = () => {
+    if (pinnedMode === 0 && regularMode === 0) {
+      return;
+    }
+    syncActiveTabs();
+  };
+
+  function cleanup() {
+    if (destroyed) {
+      return;
+    }
+    destroyed = true;
+    if (retryTimer !== null) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    if (mutationObserver) {
+      mutationObserver.disconnect();
+      mutationObserver = null;
+    }
+    if (initialized) {
+      for (const pref of OBSERVED_PREFS) {
+        try {
+          Services.prefs.removeObserver(pref, prefObserver);
+        } catch (e) {}
+      }
+      window.removeEventListener("TabSelect", onTabSelect);
+      window.removeEventListener("TabAttrModified", onTabAttrModified);
+      window.removeEventListener("ZenTabIconChanged", onZenTabIconChanged);
+      window.removeEventListener("TabPinned", onTabLifecycle);
+      window.removeEventListener("TabUnpinned", onTabLifecycle);
+      window.removeEventListener("SSTabRestored", onTabLifecycle);
+      window.removeEventListener("TabOpen", onTabLifecycle);
+      try {
+        window.gZenWorkspaces?.removeChangeListeners?.(onWorkspaceChange);
+      } catch (e) {}
+    }
+  }
+
+  function init() {
+    if (destroyed || initialized) {
+      return;
+    }
+    if (document.documentElement?.getAttribute("windowtype") !== "navigator:browser") {
+      return;
+    }
+    if (!window.gBrowser?.tabContainer) {
+      if (retryCount < 20) {
+        retryCount += 1;
+        retryTimer = setTimeout(init, 250);
+      }
+      return;
+    }
+    initialized = true;
+    for (const pref of OBSERVED_PREFS) {
+      try {
+        Services.prefs.addObserver(pref, prefObserver);
+      } catch (e) {}
+    }
+    window.addEventListener("TabSelect", onTabSelect);
+    window.addEventListener("TabAttrModified", onTabAttrModified);
+    window.addEventListener("ZenTabIconChanged", onZenTabIconChanged);
+    window.addEventListener("TabPinned", onTabLifecycle);
+    window.addEventListener("TabUnpinned", onTabLifecycle);
+    window.addEventListener("SSTabRestored", onTabLifecycle);
+    window.addEventListener("TabOpen", onTabLifecycle);
+    try {
+      window.gZenWorkspaces?.addChangeListeners?.(onWorkspaceChange);
+    } catch (e) {}
+    refreshAll();
+  }
+
+  window.addEventListener("unload", cleanup, { once: true });
+  if (document.readyState === "complete") {
+    init();
+  } else {
+    window.addEventListener("load", init, { once: true });
   }
 })();
