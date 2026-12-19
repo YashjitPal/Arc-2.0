@@ -2801,6 +2801,8 @@
   const HOST_CLASS = "arc-tab-glow";
   const RING_CLASS = "arc-tab-glow-ring";
   const MAX_MODE = 6;
+  const DEFAULT_PINNED_MODE = 2; // Inset Glow (Left)
+  const DEFAULT_REGULAR_MODE = 1; // Inset Glow (All Sides)
   const IGNORED_ICONS = new Set([
     "chrome://global/skin/icons/defaultFavicon.svg",
     "chrome://browser/skin/zen-icons/blank.svg",
@@ -2815,8 +2817,8 @@
     "pending",
   ]);
 
-  let pinnedMode = 0;
-  let regularMode = 0;
+  let pinnedMode = DEFAULT_PINNED_MODE;
+  let regularMode = DEFAULT_REGULAR_MODE;
   let pinnedOpacity = 1;
   let pinnedSpread = 1;
   let regularOpacity = 1;
@@ -2827,20 +2829,23 @@
   let initialized = false;
   let destroyed = false;
 
-  function readMode(prefName) {
+  function readMode(prefName, fallback = 0) {
     try {
       const type = Services.prefs.getPrefType(prefName);
-      let val = 0;
+      let val = fallback;
       if (type === Services.prefs.PREF_INT) {
-        val = Services.prefs.getIntPref(prefName, 0);
+        val = Services.prefs.getIntPref(prefName, fallback);
       } else if (type === Services.prefs.PREF_STRING) {
-        val = Number.parseInt(Services.prefs.getStringPref(prefName, "0"), 10);
+        val = Number.parseInt(
+          Services.prefs.getStringPref(prefName, String(fallback)),
+          10,
+        );
       }
       if (Number.isInteger(val) && val >= 0 && val <= MAX_MODE) {
         return val;
       }
     } catch (e) {}
-    return 0;
+    return fallback;
   }
 
   function readNumber(prefName, fallback, min, max) {
@@ -3096,8 +3101,8 @@
     if (destroyed) {
       return;
     }
-    pinnedMode = readMode(PINNED_PREF);
-    regularMode = readMode(REGULAR_PREF);
+    pinnedMode = readMode(PINNED_PREF, DEFAULT_PINNED_MODE);
+    regularMode = readMode(REGULAR_PREF, DEFAULT_REGULAR_MODE);
     pinnedOpacity = readNumber(PINNED_OPACITY_PREF, 1, 0, 1);
     pinnedSpread = readNumber(PINNED_SPREAD_PREF, 1, 0, 2);
     regularOpacity = readNumber(REGULAR_OPACITY_PREF, 1, 0, 1);
