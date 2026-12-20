@@ -1001,6 +1001,43 @@ tab[pending="true"]:hover {
   transform: translateY(2px) scale(1.2) !important;
 }
 
+/* Keep split-view pane titlebars synced with the browser's dark/light mode
+   instead of ZenBrowserToolbar's inline page-color tinting (which turns
+   transparent Zen Internet / light pages into white bars with black text
+   in dark mode). */
+.zen-browser-toolbar:not([developer]) {
+  color-scheme: inherit !important;
+  background-color: var(
+    --zen-browser-content-background,
+    light-dark(#ffffff, #202020)
+  ) !important;
+  color: var(
+    --zen-browser-toolbar-text-color,
+    light-dark(#15141a, #f7f6fb)
+  ) !important;
+}
+
+/* Hide non-split panels while split view is active (except Glance overlay) so
+   a previous tab still holding .deck-selected during AsyncTabSwitcher never
+   bleeds through or covers split panes. */
+#tabbrowser-tabpanels[zen-split-view="true"]
+  > .browserSidebarContainer:not([zen-split="true"], .zen-glance-overlay) {
+  -moz-subtree-hidden-only-visually: 1 !important;
+  visibility: collapse !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  z-index: -1 !important;
+}
+
+/* Allow warmupTab() to pre-warm inactive split panes on hover instead of
+   Zen's visibility: hidden blocking layer preparation. */
+#tabbrowser-tabpanels
+  > .browserSidebarContainer[is-zen-split="true"]:not([zen-split="true"]) {
+  visibility: inherit !important;
+  -moz-subtree-hidden-only-visually: 1 !important;
+  pointer-events: none !important;
+}
+
 #tabbrowser-tabpanels[zen-split-view="true"]
   > .browserSidebarContainer[zen-split="true"] {
   outline: none !important;
@@ -1071,7 +1108,11 @@ tab-group[split-view-group]:not([zen-essential="true"]) {
     bottom: 14px;
     left: 2px;
     width: 3px;
-    background-color: var(--zen-primary-color) !important;
+    background-color: color-mix(
+      in srgb,
+      var(--zen-folder-stroke, currentColor) 45%,
+      var(--zen-folder-behind-bgcolor, var(--zen-primary-color))
+    ) !important;
     border-radius: 2px;
     transition:
       width 0.2s ease-out,

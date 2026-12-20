@@ -4003,3 +4003,805 @@
     window.addEventListener("load", init, { once: true });
   }
 })();
+
+/* ==========================================================================
+   MODULE 11: Synchronized Tab-Switch Animations & Split-View Pre-Warming
+   --------------------------------------------------------------------------
+   Drives Arc-2.0 tab-switch animations (`arc-tab-switch-animation`, 0-5) via
+   the Web Animations API after ZenViewSplitter updates split-view layout and
+   AsyncTabSwitcher / remote layer trees are ready. Also pre-warms sibling
+   split-view tabs on hover/focus, suppresses #zen-tabbox-wrapper margin
+   transitions during split<->normal switches, and defers deactivating leaving
+   split-view docShells until the new tab paints so Zen does not flash blank
+   panes with dangling split titlebars.
+   ========================================================================== */
+(function () {
+  const PREF_NAME = "arc-tab-switch-animation";
+  const DEFAULT_MODE = 2;
+  const LAYER_WAIT_FALLBACK_MS = 350;
+  const TAB_SWITCH_FALLBACK_MS = 240;
+  const DEACTIVATE_FALLBACK_MS = 350;
+
+  let currentMode = DEFAULT_MODE;
+  let destroyed = false;
+  let initialized = false;
+  let retryCount = 0;
+  let retryTimer = null;
+  let switchSeq = 0;
+  let lastViewKey = "";
+  let lastWasSplit = false;
+  let tabContainer = null;
+  let tabpanels = null;
+  let tabboxWrapper = null;
+  let reducedMotionMql = null;
+
+  let splitterRef = null;
+  let origSetTabsDocShellState = null;
+  let hadOwnSetTabsDocShellState = false;
+
+  let splitSwitchRaf1 = null;
+  let splitSwitchRaf2 = null;
+
+  const activeAnimations = new Set();
+  const pendingCleanups = new Set();
+  const deferredDeactivations = new Map();
+
+  function readMode() {
+    try {
+      const type = Services.prefs.getPrefType(PREF_NAME);
+      let raw = DEFAULT_MODE;
+      if (type === Services.prefs.PREF_INT) {
+        raw = Services.prefs.getIntPref(PREF_NAME);
+      } else if (type === Services.prefs.PREF_STRING) {
+        raw = parseInt(Services.prefs.getStringPref(PREF_NAME), 10);
+      } else {
+        return DEFAULT_MODE;
+      }
+      if (!Number.isInteger(raw) || raw < 0 || raw > 5) {
+        return DEFAULT_MODE;
+      }
+      return raw;
+    } catch (e) {
+      return DEFAULT_MODE;
+    }
+  }
+
+  function prefersReducedMotion() {
+    try {
+      return Boolean(reducedMotionMql?.matches);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function safeCancelRaf(id) {
+    if (id !== null && typeof cancelAnimationFrame === "function") {
+      try {
+        cancelAnimationFrame(id);
+      } catch (e) {}
+    }
+  }
+
+  function clearSplitSwitchSuppress() {
+    safeCancelRaf(splitSwitchRaf1);
+    safeCancelRaf(splitSwitchRaf2);
+    splitSwitchRaf1 = null;
+    splitSwitchRaf2 = null;
+    if (tabboxWrapper) {
+      try {
+        tabboxWrapper.removeAttribute("data-arc-split-switching");
+      } catch (e) {}
+    }
+  }
+
+  function suppressSplitWrapperTransition() {
+    if (!tabboxWrapper) {
+      tabboxWrapper = document.getElementById("zen-tabbox-wrapper");
+    }
+    if (!tabboxWrapper) {
+      return;
+    }
+    safeCancelRaf(splitSwitchRaf1);
+    safeCancelRaf(splitSwitchRaf2);
+    splitSwitchRaf1 = null;
+    splitSwitchRaf2 = null;
+    try {
+      tabboxWrapper.setAttribute("data-arc-split-switching", "true");
+    } catch (e) {}
+    splitSwitchRaf1 = requestAnimationFrame(() => {
+      splitSwitchRaf1 = null;
+      if (destroyed) {
+        return;
+      }
+      splitSwitchRaf2 = requestAnimationFrame(() => {
+        splitSwitchRaf2 = null;
+        if (destroyed || !tabboxWrapper) {
+          return;
+        }
+        try {
+          tabboxWrapper.removeAttribute("data-arc-split-switching");
+        } catch (e) {}
+      });
+    });
+  }
+
+  function cancelDeferredDeactivation(tab) {
+    const cancel = deferredDeactivations.get(tab);
+    if (cancel) {
+      deferredDeactivations.delete(tab);
+      try {
+        cancel();
+      } catch (e) {}
+    }
+  }
+
+  function cancelAllDeferredDeactivations() {
+    for (const [tab, cancel] of Array.from(deferredDeactivations.entries())) {
+      deferredDeactivations.delete(tab);
+      try {
+        cancel();
+      } catch (e) {}
+    }
+  }
+
+  function scheduleDeactivateDocShell(tab, browser) {
+    cancelDeferredDeactivation(tab);
+
+    let done = false;
+    let rafId = null;
+    let timer = null;
+    const sw = window.gBrowser?._switcher;
+    let painted = false;
+    let switched = !(
+      sw &&
+      sw.requestedTab &&
+      sw.visibleTab !== sw.requestedTab
+    );
+    const gBrowser = window.gBrowser;
+
+    const removeListeners = () => {
+      window.removeEventListener("MozAfterPaint", onAfterPaint);
+      if (gBrowser) {
+        gBrowser.removeEventListener("TabSwitched", onTabReady);
+        gBrowser.removeEventListener("TabSwitchDone", onTabReady);
+      }
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      if (rafId !== null) {
+        safeCancelRaf(rafId);
+        rafId = null;
+      }
+    };
+
+    const cleanupEntry = () => {
+      if (done) {
+        return;
+      }
+      done = true;
+      removeListeners();
+      deferredDeactivations.delete(tab);
+    };
+
+    const finalizeNow = () => {
+      if (done) {
+        return;
+      }
+      done = true;
+      removeListeners();
+      deferredDeactivations.delete(tab);
+      if (
+        !destroyed &&
+        tab.isConnected &&
+        !tab.closing &&
+        tab.linkedBrowser === browser &&
+        !browser.mDestroyed &&
+        !browser.zenModeActive &&
+        tab !== window.gBrowser?.selectedTab
+      ) {
+        try {
+          browser.docShellIsActive = false;
+        } catch (e) {}
+      }
+    };
+
+    const maybeCommit = () => {
+      if (done || !painted || !switched || rafId !== null) {
+        return;
+      }
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        finalizeNow();
+      });
+    };
+
+    const onAfterPaint = () => {
+      window.removeEventListener("MozAfterPaint", onAfterPaint);
+      painted = true;
+      maybeCommit();
+    };
+
+    const onTabReady = () => {
+      if (gBrowser) {
+        gBrowser.removeEventListener("TabSwitched", onTabReady);
+        gBrowser.removeEventListener("TabSwitchDone", onTabReady);
+      }
+      switched = true;
+      maybeCommit();
+    };
+
+    deferredDeactivations.set(tab, cleanupEntry);
+    window.addEventListener("MozAfterPaint", onAfterPaint);
+    if (!switched && gBrowser) {
+      gBrowser.addEventListener("TabSwitched", onTabReady);
+      gBrowser.addEventListener("TabSwitchDone", onTabReady);
+    }
+    timer = setTimeout(finalizeNow, DEACTIVATE_FALLBACK_MS);
+  }
+
+  function ensureSplitterPatch() {
+    if (destroyed) {
+      return;
+    }
+    const splitter = window.gZenViewSplitter;
+    if (!splitter || splitter === splitterRef) {
+      return;
+    }
+    if (typeof splitter.setTabsDocShellState !== "function") {
+      return;
+    }
+    splitterRef = splitter;
+    hadOwnSetTabsDocShellState = Object.prototype.hasOwnProperty.call(
+      splitter,
+      "setTabsDocShellState",
+    );
+    origSetTabsDocShellState = splitter.setTabsDocShellState;
+    splitter.setTabsDocShellState = function (tabs, active) {
+      if (!Array.isArray(tabs)) {
+        return origSetTabsDocShellState.call(this, tabs, active);
+      }
+      if (active) {
+        for (const tab of tabs) {
+          cancelDeferredDeactivation(tab);
+        }
+        return origSetTabsDocShellState.call(this, tabs, active);
+      }
+      for (const tab of tabs) {
+        const browser = tab?.linkedBrowser;
+        if (!browser) {
+          continue;
+        }
+        try {
+          browser.zenModeActive = false;
+        } catch (e) {}
+        const container = browser.closest?.(".browserSidebarContainer");
+        if (container) {
+          if (this.onBrowserDragStart) {
+            container.removeEventListener("dragstart", this.onBrowserDragStart);
+          }
+          if (this.onBrowserDragEnd) {
+            container.removeEventListener("dragend", this.onBrowserDragEnd);
+          }
+        }
+        if (tab === window.gBrowser?.selectedTab) {
+          continue;
+        }
+        scheduleDeactivateDocShell(tab, browser);
+      }
+    };
+  }
+
+  function getSplitTabsForTab(tab) {
+    if (!tab) {
+      return [];
+    }
+    try {
+      const data = window.gZenViewSplitter?._data;
+      if (data && typeof data.values === "function") {
+        for (const group of data.values()) {
+          if (Array.isArray(group?.tabs) && group.tabs.includes(tab)) {
+            return group.tabs.filter(Boolean);
+          }
+        }
+      }
+    } catch (e) {}
+    try {
+      const splitGroup = tab.group?.hasAttribute?.("split-view-group")
+        ? tab.group
+        : tab.closest?.("tab-group[split-view-group]");
+      if (splitGroup) {
+        return Array.from(splitGroup.querySelectorAll(".tabbrowser-tab"));
+      }
+    } catch (e) {}
+    return [];
+  }
+
+  function getViewKey(tab, splitTabs) {
+    if (!tab) {
+      return "";
+    }
+    if (splitTabs.length > 1) {
+      const panels = splitTabs
+        .map((t) => t.linkedPanel || "")
+        .filter(Boolean)
+        .sort()
+        .join("|");
+      return "split:" + panels;
+    }
+    return "tab:" + (tab.linkedPanel || "");
+  }
+
+  function isGlanceContainer(container) {
+    if (!container) {
+      return true;
+    }
+    if (
+      container.classList.contains("zen-glance-background") ||
+      container.classList.contains("zen-glance-overlay")
+    ) {
+      return true;
+    }
+    try {
+      return Boolean(container.querySelector(".zen-glance-background"));
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function cancelActiveWork() {
+    for (const anim of Array.from(activeAnimations)) {
+      try {
+        anim.cancel();
+      } catch (e) {}
+    }
+    activeAnimations.clear();
+    for (const fn of Array.from(pendingCleanups)) {
+      try {
+        fn();
+      } catch (e) {}
+    }
+    pendingCleanups.clear();
+  }
+
+  function getAnimationSpec(mode, container) {
+    switch (mode) {
+      case 1:
+        return {
+          target: container,
+          keyframes: [{ scale: "0.97" }, { scale: "1" }],
+          options: {
+            duration: 280,
+            easing: "cubic-bezier(0.25, 0.85, 0.35, 1)",
+          },
+        };
+      case 2:
+        return {
+          target: container,
+          keyframes: [{ scale: "0.95" }, { scale: "1" }],
+          options: {
+            duration: 460,
+            easing: "cubic-bezier(0.34, 1.38, 0.64, 1)",
+          },
+        };
+      case 3:
+        return {
+          target: container,
+          keyframes: [
+            { scale: "0.975", translate: "0 22px" },
+            { scale: "1", translate: "0 0" },
+          ],
+          options: {
+            duration: 340,
+            easing: "cubic-bezier(0.22, 1.18, 0.36, 1)",
+          },
+        };
+      case 4:
+        return {
+          target: container,
+          keyframes: [
+            { scale: "0.985", opacity: 0 },
+            { scale: "1", opacity: 1 },
+          ],
+          options: {
+            duration: 280,
+            easing: "cubic-bezier(0.25, 0.85, 0.35, 1)",
+          },
+        };
+      case 5:
+        return {
+          target:
+            container.querySelector(":scope > .browserContainer") || container,
+          keyframes: [
+            { scale: "1.06", filter: "blur(8px)" },
+            { scale: "1", filter: "blur(0px)" },
+          ],
+          options: {
+            duration: 340,
+            easing: "cubic-bezier(0.22, 0.85, 0.36, 1)",
+          },
+        };
+      default:
+        return null;
+    }
+  }
+
+  function animateContainers(containers, seq, mode) {
+    if (!containers || containers.length === 0) {
+      return;
+    }
+    requestAnimationFrame(() => {
+      if (destroyed || seq !== switchSeq) {
+        return;
+      }
+      const specs = [];
+      for (const container of containers) {
+        if (!container?.isConnected) {
+          continue;
+        }
+        const spec = getAnimationSpec(mode, container);
+        if (spec && typeof spec.target?.animate === "function") {
+          specs.push(spec);
+        }
+      }
+      if (specs.length === 0) {
+        return;
+      }
+      try {
+        if (tabpanels?.isConnected) {
+          void tabpanels.getBoundingClientRect();
+        }
+      } catch (e) {}
+      for (const spec of specs) {
+        try {
+          const anim = spec.target.animate(spec.keyframes, spec.options);
+          activeAnimations.add(anim);
+          const done = () => activeAnimations.delete(anim);
+          anim.onfinish = done;
+          anim.oncancel = done;
+        } catch (e) {}
+      }
+    });
+  }
+
+  function animateContainer(container, seq, mode) {
+    animateContainers([container], seq, mode);
+  }
+
+  function isTabWarm(tab) {
+    const browser = tab?.linkedBrowser;
+    return (
+      !browser?.isRemoteBrowser ||
+      Boolean(browser.hasLayers) ||
+      tab.hasAttribute("pending")
+    );
+  }
+
+  function schedulePaneAnimation(tab, container, seq, mode) {
+    if (destroyed || seq !== switchSeq) {
+      return;
+    }
+    if (isTabWarm(tab)) {
+      animateContainer(container, seq, mode);
+      return;
+    }
+
+    const browser = tab?.linkedBrowser;
+    let settled = false;
+    let timer = null;
+    const finish = () => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      window.removeEventListener("MozLayerTreeReady", onLayerReady);
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      pendingCleanups.delete(cleanupWait);
+    };
+    const cleanupWait = () => {
+      finish();
+    };
+    const onLayerReady = (event) => {
+      if ((event?.originalTarget || event?.target) !== browser) {
+        return;
+      }
+      finish();
+      animateContainer(container, seq, mode);
+    };
+    pendingCleanups.add(cleanupWait);
+    window.addEventListener("MozLayerTreeReady", onLayerReady);
+    timer = setTimeout(() => {
+      finish();
+      animateContainer(container, seq, mode);
+    }, LAYER_WAIT_FALLBACK_MS);
+  }
+
+  function warmupSplitSiblings(event) {
+    if (destroyed) {
+      return;
+    }
+    const target = event?.target;
+    if (!target?.closest) {
+      return;
+    }
+    const splitGroup = target.closest("tab-group[split-view-group]");
+    if (!splitGroup) {
+      return;
+    }
+    const gBrowser = window.gBrowser;
+    if (!gBrowser || typeof gBrowser.warmupTab !== "function") {
+      return;
+    }
+    const selectedTab = gBrowser.selectedTab;
+    const tabs = splitGroup.querySelectorAll(".tabbrowser-tab:not([pending])");
+    for (const tab of tabs) {
+      if (tab === selectedTab) {
+        continue;
+      }
+      try {
+        gBrowser.warmupTab(tab);
+      } catch (e) {}
+    }
+  }
+
+  function onTabSelect(event) {
+    if (destroyed) {
+      return;
+    }
+    ensureSplitterPatch();
+    const tab = event?.target || window.gBrowser?.selectedTab;
+    if (!tab) {
+      return;
+    }
+    const splitTabs = getSplitTabsForTab(tab);
+    const isSplit = splitTabs.length > 1;
+    const viewKey = getViewKey(tab, splitTabs);
+    if (viewKey === lastViewKey) {
+      return;
+    }
+    if (isSplit !== lastWasSplit) {
+      suppressSplitWrapperTransition();
+    }
+    lastWasSplit = isSplit;
+    lastViewKey = viewKey;
+
+    const seq = ++switchSeq;
+    cancelActiveWork();
+
+    const mode = currentMode;
+    if (mode === 0 || prefersReducedMotion()) {
+      return;
+    }
+
+    Promise.resolve().then(() => {
+      if (destroyed || seq !== switchSeq) {
+        return;
+      }
+      const tabsToAnimate = isSplit ? splitTabs : [tab];
+      const targets = [];
+      const seen = new Set();
+      for (const t of tabsToAnimate) {
+        const container = t?.linkedBrowser?.closest?.(
+          ".browserSidebarContainer",
+        );
+        if (!container || seen.has(container) || isGlanceContainer(container)) {
+          continue;
+        }
+        seen.add(container);
+        targets.push({ tab: t, container });
+      }
+      if (targets.length === 0) {
+        return;
+      }
+
+      const startAll = () => {
+        if (destroyed || seq !== switchSeq) {
+          return;
+        }
+        if (targets.length > 1) {
+          const warmContainers = [];
+          const coldTargets = [];
+          for (const item of targets) {
+            if (isTabWarm(item.tab)) {
+              warmContainers.push(item.container);
+            } else {
+              coldTargets.push(item);
+            }
+          }
+          if (warmContainers.length > 0) {
+            animateContainers(warmContainers, seq, mode);
+          }
+          for (const item of coldTargets) {
+            schedulePaneAnimation(item.tab, item.container, seq, mode);
+          }
+          return;
+        }
+        schedulePaneAnimation(targets[0].tab, targets[0].container, seq, mode);
+      };
+
+      const isShown =
+        targets.length > 1
+          ? targets.some(
+              ({ container }) =>
+                container.classList.contains("deck-selected") ||
+                container.hasAttribute("zen-split"),
+            )
+          : targets[0].container.classList.contains("deck-selected");
+      const sw = window.gBrowser?._switcher;
+      const holdingOld = Boolean(
+        sw && sw.requestedTab === tab && sw.visibleTab !== tab,
+      );
+
+      if (targets.length > 1) {
+        if (isShown) {
+          startAll();
+          return;
+        }
+      } else if (isShown && !holdingOld) {
+        startAll();
+        return;
+      }
+
+      const gBrowser = window.gBrowser;
+      if (!gBrowser) {
+        startAll();
+        return;
+      }
+      let settled = false;
+      let timer = null;
+      const finish = () => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        gBrowser.removeEventListener("TabSwitched", onTabSwitched);
+        gBrowser.removeEventListener("TabSwitchDone", onSwitchDone);
+        if (timer !== null) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        pendingCleanups.delete(cleanupWait);
+      };
+      const cleanupWait = () => {
+        finish();
+      };
+      const onTabSwitched = (ev) => {
+        if (ev?.detail?.tab && ev.detail.tab !== tab) {
+          return;
+        }
+        finish();
+        startAll();
+      };
+      const onSwitchDone = () => {
+        finish();
+        startAll();
+      };
+      pendingCleanups.add(cleanupWait);
+      gBrowser.addEventListener("TabSwitched", onTabSwitched);
+      gBrowser.addEventListener("TabSwitchDone", onSwitchDone);
+      timer = setTimeout(() => {
+        finish();
+        startAll();
+      }, TAB_SWITCH_FALLBACK_MS);
+    });
+  }
+
+  const prefObserver = {
+    observe(subject, topic, data) {
+      if (destroyed || topic !== "nsPref:changed" || data !== PREF_NAME) {
+        return;
+      }
+      currentMode = readMode();
+      if (currentMode === 0) {
+        ++switchSeq;
+        cancelActiveWork();
+      }
+    },
+  };
+
+  function onReducedMotionChange() {
+    if (prefersReducedMotion()) {
+      ++switchSeq;
+      cancelActiveWork();
+    }
+  }
+
+  function cleanup() {
+    if (destroyed) {
+      return;
+    }
+    destroyed = true;
+    ++switchSeq;
+    if (retryTimer !== null) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    clearSplitSwitchSuppress();
+    cancelActiveWork();
+    cancelAllDeferredDeactivations();
+    if (splitterRef && origSetTabsDocShellState) {
+      try {
+        if (hadOwnSetTabsDocShellState) {
+          splitterRef.setTabsDocShellState = origSetTabsDocShellState;
+        } else {
+          delete splitterRef.setTabsDocShellState;
+        }
+      } catch (e) {}
+      splitterRef = null;
+      origSetTabsDocShellState = null;
+      hadOwnSetTabsDocShellState = false;
+    }
+    if (initialized) {
+      try {
+        Services.prefs.removeObserver(PREF_NAME, prefObserver);
+      } catch (e) {}
+      try {
+        reducedMotionMql?.removeEventListener?.(
+          "change",
+          onReducedMotionChange,
+        );
+      } catch (e) {}
+      tabContainer?.removeEventListener("TabSelect", onTabSelect);
+      tabContainer?.removeEventListener("mouseover", warmupSplitSiblings);
+      tabContainer?.removeEventListener("focusin", warmupSplitSiblings);
+    }
+  }
+
+  function init() {
+    if (destroyed || initialized) {
+      return;
+    }
+    if (
+      document.documentElement?.getAttribute("windowtype") !==
+      "navigator:browser"
+    ) {
+      return;
+    }
+    tabContainer = window.gBrowser?.tabContainer || null;
+    tabpanels = document.getElementById("tabbrowser-tabpanels");
+    tabboxWrapper = document.getElementById("zen-tabbox-wrapper");
+    if (!tabContainer || !tabpanels) {
+      if (retryCount < 20) {
+        retryCount += 1;
+        retryTimer = setTimeout(init, 250);
+      }
+      return;
+    }
+    initialized = true;
+    currentMode = readMode();
+    try {
+      reducedMotionMql = window.matchMedia("(prefers-reduced-motion: reduce)");
+      reducedMotionMql.addEventListener("change", onReducedMotionChange);
+    } catch (e) {}
+    try {
+      Services.prefs.addObserver(PREF_NAME, prefObserver);
+    } catch (e) {}
+
+    ensureSplitterPatch();
+
+    const selected = window.gBrowser?.selectedTab;
+    if (selected) {
+      const splitTabs = getSplitTabsForTab(selected);
+      lastWasSplit = splitTabs.length > 1;
+      lastViewKey = getViewKey(selected, splitTabs);
+    }
+
+    tabContainer.addEventListener("TabSelect", onTabSelect);
+    tabContainer.addEventListener("mouseover", warmupSplitSiblings, {
+      passive: true,
+    });
+    tabContainer.addEventListener("focusin", warmupSplitSiblings, {
+      passive: true,
+    });
+  }
+
+  window.addEventListener("unload", cleanup, { once: true });
+  if (document.readyState === "complete") {
+    init();
+  } else {
+    window.addEventListener("load", init, { once: true });
+  }
+})();
