@@ -1585,7 +1585,7 @@
     }
 
     &:is([selected], :hover) > .arc-urlbar-glow {
-      opacity: var(--arc-urlbar-glow-opacity, 1) !important;
+      opacity: var(--arc-urlbar-glow-opacity, 0.5) !important;
       transform: scale(1) !important;
     }
 

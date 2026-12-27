@@ -368,8 +368,8 @@
   {
     "type": "string",
     "property": "arc-urlbar-suggestion-glow-opacity",
-    "defaultValue": "1",
-    "placeholder": "1",
+    "defaultValue": "0.5",
+    "placeholder": "0.5",
     "label": "URL Bar suggestion border glow *opacity* (~enter value between 0 and 1~)."
   },
   {
