@@ -38,11 +38,137 @@
   /* border: 1px solid rgb(255 255 255 / 0.1); */
 }
 
-/* Simple suggestion hover */
-.urlbarView-row:hover {
-  background: var(--zen-primary-color) !important;
-  transform: translateX(2px);
+/* Smooth suggestion hover & selection micro-choreography (zero horizontal clipping) */
+#urlbar-results > .urlbarView-row {
+  position: relative !important;
   border-radius: var(--arc-border-radius, 12px) !important;
+  transition:
+    background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.14s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.18s ease !important;
+
+  > .urlbarView-row-inner,
+  > .urlbarView-button {
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  }
+
+  .urlbarView-favicon {
+    transition:
+      transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1),
+      filter 0.22s ease !important;
+  }
+
+  .urlbarView-no-wrap,
+  .urlbarView-url {
+    transition:
+      transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+      color 0.18s ease,
+      opacity 0.18s ease !important;
+  }
+
+  .urlbarView-action {
+    transition:
+      transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.18s ease,
+      color 0.18s ease !important;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none !important;
+
+    > .urlbarView-row-inner,
+    > .urlbarView-button,
+    .urlbarView-favicon,
+    .urlbarView-no-wrap,
+    .urlbarView-url,
+    .urlbarView-action {
+      transition: none !important;
+    }
+  }
+}
+
+#urlbar-results > .urlbarView-row:hover {
+  > .urlbarView-row-inner,
+  > .urlbarView-button {
+    transform: translateY(-0.5px);
+  }
+
+  .urlbarView-favicon {
+    transform: translateX(2px) scale(1.1);
+    filter: drop-shadow(0 2px 5px rgb(0 0 0 / 28%));
+  }
+
+  .urlbarView-no-wrap,
+  .urlbarView-url {
+    transform: translateX(3px);
+  }
+
+  .urlbarView-action {
+    transform: translateX(2px);
+  }
+
+  &:dir(rtl) {
+    .urlbarView-favicon {
+      transform: translateX(-2px) scale(1.1);
+    }
+
+    .urlbarView-no-wrap,
+    .urlbarView-url {
+      transform: translateX(-3px);
+    }
+
+    .urlbarView-action {
+      transform: translateX(-2px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    > .urlbarView-row-inner,
+    > .urlbarView-button,
+    .urlbarView-favicon,
+    .urlbarView-no-wrap,
+    .urlbarView-url,
+    .urlbarView-action {
+      transform: none !important;
+      filter: none !important;
+    }
+  }
+}
+
+#urlbar-results > .urlbarView-row:active {
+  transform: scale(0.994);
+  transition-duration: 0.09s !important;
+
+  @media (prefers-reduced-motion: reduce) {
+    transform: none;
+  }
+}
+
+@media (-moz-pref("arc-disable-urlbar-suggestion-animation")) {
+  #urlbar-results > .urlbarView-row {
+    transition: none !important;
+    transform: none !important;
+
+    > .urlbarView-row-inner,
+    > .urlbarView-button,
+    .urlbarView-favicon,
+    .urlbarView-no-wrap,
+    .urlbarView-url,
+    .urlbarView-action {
+      transition: none !important;
+      transform: none !important;
+      filter: none !important;
+    }
+  }
+}
+
+/* Fallback when Module 13 has not yet attached */
+:root:not([arc-urlbar-bg-mode]) #urlbar-results > .urlbarView-row:hover {
+  background-color: var(--zen-primary-color) !important;
+  box-shadow:
+    0 4px 16px rgb(0 0 0 / 24%),
+    inset 0 1px 0 light-dark(rgb(255 255 255 / 25%), rgb(255 255 255 / 12%)) !important;
 }
 
 /* Clean button effects 
@@ -1063,6 +1189,655 @@
     .urlbarView-row .urlbarView-type-icon {
       animation: none !important;
       opacity: 1 !important;
+    }
+  }
+}
+
+/* -------- URL BAR SUGGESTION BACKGROUND MODES & BORDER GLOW -------- */
+@keyframes arc-urlbar-sheen-sweep {
+  0% {
+    transform: translateX(-120%) skewX(-22deg);
+    opacity: 0;
+  }
+
+  20% {
+    opacity: 1;
+  }
+
+  75% {
+    opacity: 0.85;
+  }
+
+  100% {
+    transform: translateX(290%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+.arc-urlbar-bg,
+.arc-urlbar-glow {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+/* Expand #urlbar-results scrollport into .urlbarView's existing 12px padding so
+   outset glows and shadows never clip horizontally or vertically, while keeping
+   every row at its exact original horizontal alignment and width. */
+@media not (-moz-pref("arcline.url.bar", 1)) {
+  @media not (-moz-pref("browser.nova.enabled")) {
+    :root[arc-urlbar-bg-mode]
+      #urlbar[open]:not([noresults])
+      > .urlbarView:has(> #urlbar-results) {
+      border-top: 1px solid var(--urlbarview-separator-color);
+      padding-block-start: 0 !important;
+    }
+
+    :root[arc-urlbar-bg-mode] #urlbar-results {
+      box-sizing: border-box !important;
+      width: calc(
+        100% + 2 * var(--urlbarview-results-padding, 12px)
+      ) !important;
+      margin-inline: calc(
+        -1 * var(--urlbarview-results-padding, 12px)
+      ) !important;
+      margin-block: 0 !important;
+      padding-inline: var(--urlbarview-results-padding, 12px) !important;
+      padding-block: var(--urlbarview-results-padding, 12px) !important;
+      border-top: none !important;
+      border-radius: 0 0 var(--arc-border-radius, 12px)
+        var(--arc-border-radius, 12px) !important;
+    }
+  }
+}
+
+@media (-moz-pref("arcline.url.bar", 1)) {
+  :root[arc-urlbar-bg-mode] #urlbar-results[arc-urlbar-glow="6"] {
+    padding-inline: 10px !important;
+    padding-block: 8px !important;
+  }
+}
+
+:root[arc-urlbar-bg-mode] #urlbar-results {
+  isolation: isolate;
+
+  > .urlbarView-row {
+    --_arc-ub-radius: min(var(--arc-border-radius, 12px), 21px);
+    --_arc-ub-bleed: 32px;
+    --_arc-ub-glow-rim: 1.25px;
+    --_arc-ub-spread: var(--arc-urlbar-glow-spread, 1);
+
+    overflow: visible !important;
+    z-index: auto !important;
+
+    > .urlbarView-row-inner,
+    > .urlbarView-button {
+      position: relative !important;
+      z-index: 3 !important;
+    }
+
+    /* Glass suggestion backdrop + diagonal sheen sweep (all 3 background modes) */
+    > .arc-urlbar-bg {
+      display: block !important;
+      position: absolute !important;
+      box-sizing: border-box !important;
+      inset: 0 !important;
+      border-radius: inherit !important;
+      overflow: hidden !important;
+      isolation: isolate !important;
+      z-index: 1 !important;
+      opacity: 0;
+      transform: scale(0.992);
+      transition:
+        opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1) !important;
+      pointer-events: none !important;
+
+      @media (prefers-reduced-motion: reduce) {
+        transition: none !important;
+        transform: none !important;
+      }
+
+      /* Default / Mode 2 fill: Theme color var(--zen-primary-color) (full opacity) */
+      &::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        margin: 0;
+        border-radius: inherit;
+        z-index: 0;
+        background-color: var(--zen-primary-color);
+        background-image: linear-gradient(
+          150deg,
+          light-dark(rgb(255 255 255 / 26%), rgb(255 255 255 / 12%)) 0%,
+          transparent 55%,
+          light-dark(rgb(0 0 0 / 5%), rgb(0 0 0 / 22%)) 100%
+        );
+        box-shadow: inset 0 1px 0
+          light-dark(rgb(255 255 255 / 42%), rgb(255 255 255 / 16%));
+        transition:
+          background-color 0.22s ease,
+          filter 0.22s ease,
+          opacity 0.22s ease;
+        pointer-events: none;
+
+        @media (prefers-reduced-motion: reduce) {
+          transition: none;
+        }
+      }
+
+      /* Sleek diagonal frosted-glass sheen sweep on hover */
+      > .arc-urlbar-sheen {
+        position: absolute;
+        inset-block: -20%;
+        inset-inline-start: 0;
+        width: 42%;
+        z-index: 2;
+        background: linear-gradient(
+          90deg,
+          transparent 0%,
+          light-dark(rgb(255 255 255 / 32%), rgb(255 255 255 / 16%)) 50%,
+          transparent 100%
+        );
+        opacity: 0;
+        transform: translateX(-120%) skewX(-22deg);
+        pointer-events: none;
+      }
+    }
+
+    &:is([selected], :hover) {
+      background: transparent !important;
+      background-color: transparent !important;
+
+      > .arc-urlbar-bg {
+        opacity: 1 !important;
+        transform: scale(1) !important;
+        box-shadow:
+          var(--zen-essential-tab-selected-shadow, 0 2px 10px rgb(0 0 0 / 22%)),
+          inset 0 0 0 1px light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 12%)) !important;
+      }
+
+      & .urlbarView-favicon {
+        background-color: transparent !important;
+      }
+
+      & .urlbarView-title,
+      & .urlbarView-title-separator::before,
+      & .urlbarView-action,
+      & .urlbarView-url {
+        color: light-dark(#15141a, #ffffff) !important;
+        text-shadow: 0 1px 2px
+          light-dark(rgb(255 255 255 / 35%), rgb(0 0 0 / 45%));
+      }
+
+      & .urlbarView-url,
+      & .urlbarView-title-separator::before {
+        opacity: 0.82 !important;
+      }
+    }
+
+    &:hover {
+      > .arc-urlbar-bg {
+        transform: translateY(-0.5px) scale(1) !important;
+        box-shadow:
+          0 6px 18px rgb(0 0 0 / 30%),
+          inset 0 0 0 1px light-dark(rgb(0 0 0 / 10%), rgb(255 255 255 / 18%)) !important;
+
+        &::before {
+          filter: brightness(1.08);
+        }
+
+        > .arc-urlbar-sheen {
+          animation: arc-urlbar-sheen-sweep 0.56s
+            cubic-bezier(0.22, 1, 0.36, 1) both;
+
+          @media (prefers-reduced-motion: reduce) {
+            animation: none;
+          }
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        > .arc-urlbar-bg {
+          transform: none !important;
+        }
+      }
+    }
+  }
+}
+
+/* Mode 0: Essential-like blurred favicon gradient + frosted glass veil */
+:root[arc-urlbar-bg-mode="0"]
+  #urlbar-results
+  > .urlbarView-row[arc-has-urlbar-icon="true"] {
+  > .arc-urlbar-bg {
+    &::after {
+      content: "";
+      position: absolute;
+      inset: calc(-1 * var(--_arc-ub-bleed));
+      background-image: var(--arc-urlbar-row-icon);
+      background-position: center;
+      background-repeat: no-repeat;
+      background-size: 100% 100%;
+      background-clip: border-box;
+      filter: blur(22px) saturate(1.65) contrast(1.06) brightness(1.05);
+      fill: currentColor;
+      -moz-context-properties: fill, fill-opacity;
+      z-index: -1;
+      transition: filter 0.22s ease;
+      pointer-events: none;
+
+      @media (prefers-reduced-motion: reduce) {
+        transition: none;
+      }
+    }
+
+    &::before {
+      opacity: var(--arc-urlbar-suggestion-bg-opacity, 0.75);
+      background-color: light-dark(
+        rgb(255 255 255 / 88%),
+        rgb(8 10 14 / 80%)
+      );
+      background-image: linear-gradient(
+        150deg,
+        light-dark(rgb(255 255 255 / 35%), rgb(255 255 255 / 10%)) 0%,
+        transparent 50%,
+        light-dark(rgb(0 0 0 / 4%), rgb(0 0 0 / 28%)) 100%
+      );
+      box-shadow: inset 0 1px 0
+        light-dark(rgb(255 255 255 / 55%), rgb(255 255 255 / 12%));
+    }
+  }
+
+  &:hover > .arc-urlbar-bg {
+    &::after {
+      filter: blur(22px) saturate(1.82) contrast(1.08) brightness(1.12);
+    }
+
+    &::before {
+      filter: none;
+      background-color: light-dark(
+        rgb(255 255 255 / 78%),
+        rgb(8 10 14 / 70%)
+      );
+    }
+  }
+}
+
+/* Mode 1: Favicon's main color (lightest vivid in light mode, darkest vivid in dark mode) */
+:root[arc-urlbar-bg-mode="1"]
+  #urlbar-results
+  > .urlbarView-row[arc-has-urlbar-color="true"] {
+  > .arc-urlbar-bg::before {
+    background-color: var(--arc-urlbar-row-color);
+    background-image: linear-gradient(
+      135deg,
+      color-mix(
+        in srgb,
+        var(--arc-urlbar-row-color) 90%,
+        light-dark(white, rgb(255 255 255 / 85%))
+      )
+        0%,
+      var(--arc-urlbar-row-color) 48%,
+      color-mix(
+        in srgb,
+        var(--arc-urlbar-row-color) 80%,
+        light-dark(rgb(0 0 0 / 55%), black)
+      )
+        100%
+    );
+    box-shadow:
+      inset 0 1px 0 light-dark(rgb(255 255 255 / 55%), rgb(255 255 255 / 20%)),
+      inset 0 -1px 0 light-dark(rgb(0 0 0 / 10%), rgb(0 0 0 / 24%));
+  }
+
+  &:is([selected], :hover) {
+    & .urlbarView-title,
+    & .urlbarView-title-separator::before,
+    & .urlbarView-action,
+    & .urlbarView-url {
+      color: light-dark(#15141a, #ffffff) !important;
+      text-shadow: 0 1px 2px
+        light-dark(rgb(255 255 255 / 45%), rgb(0 0 0 / 48%));
+    }
+  }
+
+  &:hover > .arc-urlbar-bg::before {
+    filter: brightness(1.07) saturate(1.08);
+  }
+}
+
+/* Border glow overlay matching regular & pinned tab border style (Essential-like mode 0 ONLY, modes 1-6) */
+:root[arc-urlbar-bg-mode="0"] #urlbar-results {
+  &[arc-urlbar-glow] > .urlbarView-row[arc-has-urlbar-icon="true"] {
+    > .arc-urlbar-glow {
+      display: block !important;
+      position: absolute !important;
+      box-sizing: border-box !important;
+      border: 0 !important;
+      inset: 0;
+      border-radius: inherit;
+      overflow: hidden;
+      z-index: 2;
+      opacity: 0;
+      transform: scale(0.992);
+      transition:
+        opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.24s cubic-bezier(0.22, 1, 0.36, 1) !important;
+      pointer-events: none !important;
+
+      @media (prefers-reduced-motion: reduce) {
+        transition: none !important;
+        transform: none !important;
+      }
+
+      /* Crisp curved perimeter gradient rim (inset modes 1-5) */
+      &::before {
+        content: "";
+        position: absolute;
+        box-sizing: border-box !important;
+        border: 0 !important;
+        inset: calc(-1 * var(--_arc-ub-bleed));
+        padding: calc(var(--_arc-ub-bleed) + var(--_arc-ub-glow-rim));
+        border-radius: calc(var(--_arc-ub-radius) + var(--_arc-ub-bleed));
+        background-image: var(--arc-urlbar-row-icon);
+        background-position: center;
+        background-repeat: no-repeat;
+        background-size: 100% 100%;
+        background-clip: border-box;
+        filter: blur(16px) saturate(1.9) contrast(1.1) brightness(1.16);
+        mask-image: linear-gradient(black 0 0), linear-gradient(black 0 0);
+        mask-clip: content-box, border-box;
+        mask-composite: exclude;
+        fill: currentColor;
+        -moz-context-properties: fill, fill-opacity;
+        opacity: 0.94;
+        pointer-events: none;
+      }
+
+      > .arc-urlbar-glow-ring {
+        position: absolute;
+        box-sizing: border-box !important;
+        border: 0 !important;
+        inset: 0;
+        overflow: visible;
+        pointer-events: none;
+
+        &::after {
+          content: "";
+          position: absolute;
+          box-sizing: border-box !important;
+          border: 0 !important;
+          inset: calc(-1 * var(--_arc-ub-bleed));
+          padding: 0;
+          border-radius: 0;
+          background-image: var(--arc-urlbar-row-icon);
+          background-position: center;
+          background-repeat: no-repeat;
+          background-size: 100% 100%;
+          background-clip: border-box;
+          filter: blur(18px) saturate(2.1) contrast(1.12) brightness(1.24);
+          fill: currentColor;
+          -moz-context-properties: fill, fill-opacity;
+          pointer-events: none;
+        }
+      }
+    }
+
+    &:is([selected], :hover) > .arc-urlbar-glow {
+      opacity: var(--arc-urlbar-glow-opacity, 0.5) !important;
+      transform: scale(1) !important;
+    }
+
+    &:hover > .arc-urlbar-glow {
+      transform: translateY(-0.5px) scale(1) !important;
+
+      @media (prefers-reduced-motion: reduce),
+        (-moz-pref("arc-disable-urlbar-suggestion-animation")) {
+        transform: none !important;
+      }
+    }
+  }
+
+  /* 1: Inset Glow (All Sides) */
+  &[arc-urlbar-glow="1"]
+    > .urlbarView-row[arc-has-urlbar-icon="true"]
+    > .arc-urlbar-glow {
+    mask: none;
+
+    > .arc-urlbar-glow-ring {
+      filter: blur(calc(5.2px * var(--_arc-ub-spread)));
+      opacity: 0.96;
+      mask: none;
+
+      &::after {
+        padding: calc(var(--_arc-ub-bleed) + 3.2px * var(--_arc-ub-spread));
+        border-radius: calc(var(--_arc-ub-radius) + var(--_arc-ub-bleed));
+        filter: blur(18px) saturate(2.15) contrast(1.12) brightness(1.28);
+        mask-image: linear-gradient(black 0 0), linear-gradient(black 0 0);
+        mask-clip: content-box, border-box;
+        mask-composite: exclude;
+      }
+    }
+  }
+
+  /* 2: Inset Glow (Left) */
+  &[arc-urlbar-glow="2"] > .urlbarView-row[arc-has-urlbar-icon="true"] {
+    --_arc-ub-glow-rim: 1.5px;
+
+    > .arc-urlbar-glow {
+      mask-image: linear-gradient(
+        to right,
+        black 0,
+        black calc(5px * var(--_arc-ub-spread)),
+        rgb(0 0 0 / 85%) calc(18px * var(--_arc-ub-spread)),
+        rgb(0 0 0 / 50%) calc(38px * var(--_arc-ub-spread)),
+        rgb(0 0 0 / 18%) calc(60px * var(--_arc-ub-spread)),
+        transparent calc(84px * var(--_arc-ub-spread))
+      );
+
+      &:dir(rtl) {
+        mask-image: linear-gradient(
+          to left,
+          black 0,
+          black calc(5px * var(--_arc-ub-spread)),
+          rgb(0 0 0 / 85%) calc(18px * var(--_arc-ub-spread)),
+          rgb(0 0 0 / 50%) calc(38px * var(--_arc-ub-spread)),
+          rgb(0 0 0 / 18%) calc(60px * var(--_arc-ub-spread)),
+          transparent calc(84px * var(--_arc-ub-spread))
+        );
+      }
+
+      &::before {
+        inset-inline-end: auto;
+        width: calc(
+          var(--_arc-ub-bleed) * 2 + 104px * max(1, var(--_arc-ub-spread))
+        );
+      }
+
+      > .arc-urlbar-glow-ring {
+        opacity: 0.72;
+
+        &::after {
+          inset-inline-end: auto;
+          width: calc(
+            var(--_arc-ub-bleed) * 2 + 104px * max(1, var(--_arc-ub-spread))
+          );
+          mask: none;
+        }
+      }
+    }
+  }
+
+  /* 3: Inset Glow (Right) */
+  &[arc-urlbar-glow="3"] > .urlbarView-row[arc-has-urlbar-icon="true"] {
+    --_arc-ub-glow-rim: 1.5px;
+
+    > .arc-urlbar-glow {
+      mask-image: linear-gradient(
+        to left,
+        black 0,
+        black calc(5px * var(--_arc-ub-spread)),
+        rgb(0 0 0 / 82%) calc(16px * var(--_arc-ub-spread)),
+        rgb(0 0 0 / 46%) calc(32px * var(--_arc-ub-spread)),
+        rgb(0 0 0 / 15%) calc(52px * var(--_arc-ub-spread)),
+        transparent calc(72px * var(--_arc-ub-spread))
+      );
+
+      &:dir(rtl) {
+        mask-image: linear-gradient(
+          to right,
+          black 0,
+          black calc(5px * var(--_arc-ub-spread)),
+          rgb(0 0 0 / 82%) calc(16px * var(--_arc-ub-spread)),
+          rgb(0 0 0 / 46%) calc(32px * var(--_arc-ub-spread)),
+          rgb(0 0 0 / 15%) calc(52px * var(--_arc-ub-spread)),
+          transparent calc(72px * var(--_arc-ub-spread))
+        );
+      }
+
+      &::before {
+        inset-inline-start: auto;
+        width: calc(
+          var(--_arc-ub-bleed) * 2 + 96px * max(1, var(--_arc-ub-spread))
+        );
+      }
+
+      > .arc-urlbar-glow-ring {
+        opacity: 0.72;
+
+        &::after {
+          inset-inline-start: auto;
+          width: calc(
+            var(--_arc-ub-bleed) * 2 + 96px * max(1, var(--_arc-ub-spread))
+          );
+          mask: none;
+        }
+      }
+    }
+  }
+
+  /* 4: Inset Glow (Top) */
+  &[arc-urlbar-glow="4"] > .urlbarView-row[arc-has-urlbar-icon="true"] {
+    --_arc-ub-glow-rim: 1.5px;
+
+    > .arc-urlbar-glow {
+      mask-image: linear-gradient(
+        to bottom,
+        black 0,
+        black calc(4px * var(--_arc-ub-spread)),
+        rgb(0 0 0 / 76%) calc(10px * var(--_arc-ub-spread)),
+        rgb(0 0 0 / 28%) calc(16px * var(--_arc-ub-spread)),
+        transparent calc(22px * var(--_arc-ub-spread))
+      );
+
+      > .arc-urlbar-glow-ring {
+        opacity: 0.78;
+        mask-image: linear-gradient(
+          to bottom,
+          black 0,
+          rgb(0 0 0 / 68%) calc(5px * var(--_arc-ub-spread)),
+          rgb(0 0 0 / 24%) calc(11px * var(--_arc-ub-spread)),
+          transparent calc(16px * var(--_arc-ub-spread))
+        );
+
+        &::after {
+          mask: none;
+        }
+      }
+    }
+  }
+
+  /* 5: Inset Glow (Bottom) */
+  &[arc-urlbar-glow="5"] > .urlbarView-row[arc-has-urlbar-icon="true"] {
+    --_arc-ub-glow-rim: 1.5px;
+
+    > .arc-urlbar-glow {
+      mask-image: linear-gradient(
+        to top,
+        black 0,
+        black calc(4px * var(--_arc-ub-spread)),
+        rgb(0 0 0 / 76%) calc(10px * var(--_arc-ub-spread)),
+        rgb(0 0 0 / 28%) calc(16px * var(--_arc-ub-spread)),
+        transparent calc(22px * var(--_arc-ub-spread))
+      );
+
+      > .arc-urlbar-glow-ring {
+        opacity: 0.78;
+        mask-image: linear-gradient(
+          to top,
+          black 0,
+          rgb(0 0 0 / 68%) calc(5px * var(--_arc-ub-spread)),
+          rgb(0 0 0 / 24%) calc(11px * var(--_arc-ub-spread)),
+          transparent calc(16px * var(--_arc-ub-spread))
+        );
+
+        &::after {
+          mask: none;
+        }
+      }
+    }
+  }
+
+  /* 6: Outset Glow (All Sides) — Essentials / Media-Player-grade outer aura */
+  &[arc-urlbar-glow="6"]
+    > .urlbarView-row[arc-has-urlbar-icon="true"]
+    > .arc-urlbar-glow {
+    --_arc-ub-outset-extent: calc(16px * var(--_arc-ub-spread));
+    --_arc-ub-outset-core: calc(1.8px * var(--_arc-ub-spread));
+    --_arc-ub-outset-tuck: min(0.5px, var(--_arc-ub-outset-extent));
+
+    inset: calc(-1 * var(--_arc-ub-outset-extent));
+    padding: calc(var(--_arc-ub-outset-extent) + var(--_arc-ub-outset-tuck));
+    border-radius: calc(var(--_arc-ub-radius) + var(--_arc-ub-outset-extent));
+    overflow: hidden;
+    z-index: -1;
+    mask-image: linear-gradient(black 0 0), linear-gradient(black 0 0);
+    mask-clip: content-box, border-box;
+    mask-composite: exclude;
+
+    &::before {
+      display: none;
+    }
+
+    > .arc-urlbar-glow-ring {
+      inset: calc(var(--_arc-ub-outset-extent) - var(--_arc-ub-outset-core));
+      filter: blur(calc(4.5px * var(--_arc-ub-spread)));
+      opacity: 1;
+      mask: none;
+
+      &::after {
+        padding: var(--_arc-ub-bleed);
+        border-radius: calc(
+          var(--_arc-ub-radius) + var(--_arc-ub-bleed) +
+            var(--_arc-ub-outset-core)
+        );
+        filter: blur(20px) saturate(2.15) contrast(1.12) brightness(1.28);
+        mask-image: linear-gradient(black 0 0);
+        mask-clip: content-box;
+        mask-composite: add;
+      }
+    }
+  }
+}
+
+/* Disable all suggestion hover/selection animations when checkbox pref is enabled */
+@media (-moz-pref("arc-disable-urlbar-suggestion-animation")) {
+  :root #urlbar-results#urlbar-results > .urlbarView-row {
+    transition: none !important;
+    transform: none !important;
+
+    > .arc-urlbar-bg,
+    > .arc-urlbar-bg::before,
+    > .arc-urlbar-bg::after,
+    > .arc-urlbar-glow {
+      transition: none !important;
+      transform: none !important;
+    }
+
+    > .arc-urlbar-bg > .arc-urlbar-sheen {
+      display: none !important;
+      animation: none !important;
     }
   }
 }

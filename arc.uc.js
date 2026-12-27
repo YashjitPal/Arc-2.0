@@ -5001,3 +5001,807 @@
     window.addEventListener("load", init, { once: true });
   }
 })();
+
+/* ==========================================================================
+   MODULE 13: URL Bar Suggestion Background Modes & Border Glow
+   --------------------------------------------------------------------------
+   Applies selectable backgrounds and optional 6-mode regular/pinned-tab
+   border glow to selected/hovered URL Bar suggestion rows in `#urlbar-results`.
+   Controlled live via:
+     - `arc-urlbar-suggestion-bg`             (0-2 dropdown, default 0)
+         0: Essential-like (blurred favicon gradient + frosted glass veil)
+         1: Favicon's main color (light-dark: lightest vivid in light mode,
+            darkest vivid in dark mode)
+         2: Theme color (var(--zen-primary-color))
+     - `arc-urlbar-suggestion-bg-opacity`     (0-1 string, default 0.75; mode 0 only)
+     - `arc-urlbar-suggestion-glow`           (0-6 dropdown, default 1; mode 0 only)
+     - `arc-urlbar-suggestion-glow-opacity`   (0-1 string, default 0.5; mode 0 only)
+     - `arc-urlbar-suggestion-glow-spread`    (0-2 string, default 1; mode 0 only)
+   ========================================================================== */
+(function () {
+  "use strict";
+
+  const XHTML_NS = "http://www.w3.org/1999/xhtml";
+  const BG_MODE_PREF = "arc-urlbar-suggestion-bg";
+  const LEGACY_ENABLED_PREF = "arc-urlbar-suggestion-essential-bg";
+  const BG_OPACITY_PREF = "arc-urlbar-suggestion-bg-opacity";
+  const GLOW_MODE_PREF = "arc-urlbar-suggestion-glow";
+  const GLOW_OPACITY_PREF = "arc-urlbar-suggestion-glow-opacity";
+  const GLOW_SPREAD_PREF = "arc-urlbar-suggestion-glow-spread";
+  const OBSERVED_PREFS = [
+    BG_MODE_PREF,
+    LEGACY_ENABLED_PREF,
+    BG_OPACITY_PREF,
+    GLOW_MODE_PREF,
+    GLOW_OPACITY_PREF,
+    GLOW_SPREAD_PREF,
+  ];
+
+  const ATTR_ROOT_BG_MODE = "arc-urlbar-bg-mode";
+  const ATTR_GLOW_MODE = "arc-urlbar-glow";
+  const ATTR_HAS_ICON = "arc-has-urlbar-icon";
+  const ATTR_HAS_COLOR = "arc-has-urlbar-color";
+  const VAR_BG_OPACITY = "--arc-urlbar-suggestion-bg-opacity";
+  const VAR_GLOW_OPACITY = "--arc-urlbar-glow-opacity";
+  const VAR_GLOW_SPREAD = "--arc-urlbar-glow-spread";
+  const VAR_ROW_ICON = "--arc-urlbar-row-icon";
+  const VAR_ROW_COLOR = "--arc-urlbar-row-color";
+  const BG_CLASS = "arc-urlbar-bg";
+  const SHEEN_CLASS = "arc-urlbar-sheen";
+  const GLOW_CLASS = "arc-urlbar-glow";
+  const RING_CLASS = "arc-urlbar-glow-ring";
+
+  const DEFAULT_BG_MODE = 0;
+  const MAX_BG_MODE = 2;
+  const DEFAULT_BG_OPACITY = 0.75;
+  const DEFAULT_GLOW_MODE = 1;
+  const DEFAULT_GLOW_OPACITY = 0.5;
+  const DEFAULT_GLOW_SPREAD = 1;
+  const MAX_GLOW_MODE = 6;
+  const SAMPLE_SIZE = 24;
+  const MAX_COLOR_CACHE = 256;
+
+  let bgMode = DEFAULT_BG_MODE;
+  let bgOpacity = DEFAULT_BG_OPACITY;
+  let glowMode = DEFAULT_GLOW_MODE;
+  let glowOpacity = DEFAULT_GLOW_OPACITY;
+  let glowSpread = DEFAULT_GLOW_SPREAD;
+
+  let destroyed = false;
+  let initialized = false;
+  let retryCount = 0;
+  let retryTimer = null;
+  let syncScheduled = false;
+  let resultsEl = null;
+  let resultsObserver = null;
+  let sampleCanvas = null;
+  let sampleCtx = null;
+  const colorCache = new Map();
+
+  function readBool(prefName, fallback) {
+    try {
+      const type = Services.prefs.getPrefType(prefName);
+      if (type === Services.prefs.PREF_BOOL) {
+        return Services.prefs.getBoolPref(prefName, fallback);
+      }
+      if (type === Services.prefs.PREF_INT) {
+        return Services.prefs.getIntPref(prefName, fallback ? 1 : 0) !== 0;
+      }
+      if (type === Services.prefs.PREF_STRING) {
+        const s = Services.prefs.getStringPref(prefName, "").trim().toLowerCase();
+        if (s === "true" || s === "1") return true;
+        if (s === "false" || s === "0") return false;
+      }
+    } catch (e) {}
+    return fallback;
+  }
+
+  function readIntRange(prefName, fallback, min, max) {
+    try {
+      const type = Services.prefs.getPrefType(prefName);
+      let raw = fallback;
+      if (type === Services.prefs.PREF_INT) {
+        raw = Services.prefs.getIntPref(prefName, fallback);
+      } else if (type === Services.prefs.PREF_STRING) {
+        raw = Number.parseInt(
+          Services.prefs.getStringPref(prefName, String(fallback)),
+          10,
+        );
+      } else {
+        return fallback;
+      }
+      if (!Number.isInteger(raw) || raw < min || raw > max) {
+        return fallback;
+      }
+      return raw;
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function readBgMode() {
+    try {
+      const type = Services.prefs.getPrefType(BG_MODE_PREF);
+      if (type !== Services.prefs.PREF_INVALID) {
+        return readIntRange(BG_MODE_PREF, DEFAULT_BG_MODE, 0, MAX_BG_MODE);
+      }
+      const legacyType = Services.prefs.getPrefType(LEGACY_ENABLED_PREF);
+      if (legacyType !== Services.prefs.PREF_INVALID) {
+        return readBool(LEGACY_ENABLED_PREF, true) ? 0 : 2;
+      }
+    } catch (e) {}
+    return DEFAULT_BG_MODE;
+  }
+
+  function readNumber(prefName, fallback, min, max) {
+    try {
+      const type = Services.prefs.getPrefType(prefName);
+      let raw;
+      if (type === Services.prefs.PREF_STRING) {
+        raw = Number.parseFloat(Services.prefs.getStringPref(prefName, ""));
+      } else if (type === Services.prefs.PREF_INT) {
+        raw = Services.prefs.getIntPref(prefName);
+      } else {
+        return fallback;
+      }
+      if (!Number.isFinite(raw)) {
+        return fallback;
+      }
+      return Math.min(max, Math.max(min, raw));
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function toCssIconUrl(rawSrc) {
+    if (typeof rawSrc !== "string") {
+      return null;
+    }
+    const trimmed = rawSrc.trim();
+    if (!trimmed || /[\r\n]/.test(trimmed)) {
+      return null;
+    }
+    const lower = trimmed.toLowerCase();
+    // Skip generic monochrome Firefox/Zen UI icons (search glass, default globe, etc.)
+    if (
+      lower.startsWith("chrome://global/skin/") ||
+      lower.startsWith("chrome://browser/skin/") ||
+      lower.startsWith("about:") ||
+      lower.startsWith("javascript:")
+    ) {
+      return null;
+    }
+    if (
+      !lower.startsWith("page-icon:") &&
+      !lower.startsWith("moz-anno:") &&
+      !lower.startsWith("data:image/") &&
+      !lower.startsWith("https://") &&
+      !lower.startsWith("http://") &&
+      !lower.startsWith("moz-extension://") &&
+      !lower.startsWith("resource://") &&
+      !lower.startsWith("blob:") &&
+      !lower.startsWith("chrome://branding/")
+    ) {
+      return null;
+    }
+    const escaped = trimmed.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+    return `url("${escaped}")`;
+  }
+
+  function rgbToHsl(r, g, b) {
+    r /= 255;
+    g /= 255;
+    b /= 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const l = (max + min) / 2;
+    if (max === min) {
+      return [0, 0, l];
+    }
+    const d = max - min;
+    const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    let h;
+    if (max === r) {
+      h = (g - b) / d + (g < b ? 6 : 0);
+    } else if (max === g) {
+      h = (b - r) / d + 2;
+    } else {
+      h = (r - g) / d + 4;
+    }
+    return [h * 60, s, l];
+  }
+
+  function hslToRgb(h, s, l) {
+    h = ((h % 360) + 360) % 360;
+    const c = (1 - Math.abs(2 * l - 1)) * s;
+    const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    const m = l - c / 2;
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    if (h < 60) {
+      r = c;
+      g = x;
+    } else if (h < 120) {
+      r = x;
+      g = c;
+    } else if (h < 180) {
+      g = c;
+      b = x;
+    } else if (h < 240) {
+      g = x;
+      b = c;
+    } else if (h < 300) {
+      r = x;
+      b = c;
+    } else {
+      r = c;
+      b = x;
+    }
+    return [
+      Math.round((r + m) * 255),
+      Math.round((g + m) * 255),
+      Math.round((b + m) * 255),
+    ];
+  }
+
+  function extractVividColorPairFromPixels(data) {
+    if (!data || data.length < 4) {
+      return null;
+    }
+    const BUCKET_COUNT = 24;
+    const buckets = Array.from({ length: BUCKET_COUNT }, () => ({
+      weight: 0,
+      satSum: 0,
+      lumSum: 0,
+      darkWeight: 0,
+      darkCosSum: 0,
+      darkSinSum: 0,
+      darkSatSum: 0,
+      darkLightSum: 0,
+      lightWeight: 0,
+      lightCosSum: 0,
+      lightSinSum: 0,
+      lightSatSum: 0,
+      lightLightSum: 0,
+    }));
+
+    let vividCount = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const a = data[i + 3];
+      if (a < 140) {
+        continue;
+      }
+      const r = data[i];
+      const g = data[i + 1];
+      const b = data[i + 2];
+      const [h, s, l] = rgbToHsl(r, g, b);
+      if (s < 0.18 || l > 0.92 || l < 0.06) {
+        continue;
+      }
+      vividCount += 1;
+      const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+      const idx = Math.floor(h / 15) % BUCKET_COUNT;
+      const w = a / 255;
+      const dw = w * (0.4 + 0.6 * s) * (1.15 - Math.min(0.95, lum));
+      const lw = w * (0.4 + 0.6 * s) * (0.2 + 0.95 * Math.min(0.95, lum));
+      const rad = (h * Math.PI) / 180;
+      const cosH = Math.cos(rad);
+      const sinH = Math.sin(rad);
+      const bucket = buckets[idx];
+      bucket.weight += w;
+      bucket.satSum += s * w;
+      bucket.lumSum += lum * w;
+      bucket.darkWeight += dw;
+      bucket.darkCosSum += cosH * dw;
+      bucket.darkSinSum += sinH * dw;
+      bucket.darkSatSum += s * dw;
+      bucket.darkLightSum += l * dw;
+      bucket.lightWeight += lw;
+      bucket.lightCosSum += cosH * lw;
+      bucket.lightSinSum += sinH * lw;
+      bucket.lightSatSum += s * lw;
+      bucket.lightLightSum += l * lw;
+    }
+
+    if (vividCount < 4) {
+      return null;
+    }
+
+    const smooth = new Array(BUCKET_COUNT);
+    let maxSmooth = 0;
+    for (let i = 0; i < BUCKET_COUNT; i += 1) {
+      const prev = buckets[(i + BUCKET_COUNT - 1) % BUCKET_COUNT].weight;
+      const next = buckets[(i + 1) % BUCKET_COUNT].weight;
+      const val = buckets[i].weight + 0.22 * (prev + next);
+      smooth[i] = val;
+      if (val > maxSmooth) {
+        maxSmooth = val;
+      }
+    }
+    if (maxSmooth <= 0) {
+      return null;
+    }
+
+    let bestDarkBucket = null;
+    let bestDarkScore = -1;
+    let bestLightBucket = null;
+    let bestLightScore = -1;
+    const threshold = maxSmooth * 0.42;
+
+    for (let i = 0; i < BUCKET_COUNT; i += 1) {
+      const bucket = buckets[i];
+      if (
+        bucket.weight <= 0 ||
+        bucket.darkWeight <= 0 ||
+        bucket.lightWeight <= 0 ||
+        smooth[i] < threshold
+      ) {
+        continue;
+      }
+      const dominance = Math.pow(smooth[i] / maxSmooth, 0.75);
+      const avgSat = bucket.satSum / bucket.weight;
+      const avgLum = bucket.lumSum / bucket.weight;
+      const vividFactor = 0.55 + 0.45 * avgSat;
+
+      const darkness = Math.pow(1 - Math.min(0.92, avgLum), 1.5);
+      const darkScore = dominance * vividFactor * (0.2 + 0.8 * darkness);
+      if (darkScore > bestDarkScore) {
+        bestDarkScore = darkScore;
+        bestDarkBucket = bucket;
+      }
+
+      const lightness = Math.pow(Math.min(0.95, avgLum), 1.5);
+      const lightScore = dominance * vividFactor * (0.2 + 0.8 * lightness);
+      if (lightScore > bestLightScore) {
+        bestLightScore = lightScore;
+        bestLightBucket = bucket;
+      }
+    }
+
+    if (!bestDarkBucket || !bestLightBucket) {
+      return null;
+    }
+
+    // Dark-mode color: darkest vivid main hue
+    const darkHue =
+      ((Math.atan2(bestDarkBucket.darkSinSum, bestDarkBucket.darkCosSum) *
+        180) /
+        Math.PI +
+        360) %
+      360;
+    const rawDarkSat = bestDarkBucket.darkSatSum / bestDarkBucket.darkWeight;
+    const rawDarkL = bestDarkBucket.darkLightSum / bestDarkBucket.darkWeight;
+    const darkSat = Math.max(0.55, Math.min(0.92, rawDarkSat * 1.12));
+    let darkMinL = 0.18;
+    let darkMaxL = 0.28;
+    if (darkHue >= 215 && darkHue <= 285) {
+      darkMinL = 0.2;
+      darkMaxL = 0.34;
+    } else if (darkHue >= 45 && darkHue <= 195) {
+      darkMinL = 0.16;
+      darkMaxL = 0.24;
+    }
+    const darkL = Math.max(darkMinL, Math.min(darkMaxL, rawDarkL * 0.62));
+    const [dr, dg, db] = hslToRgb(darkHue, darkSat, darkL);
+
+    // Light-mode color: lightest vivid main hue
+    const lightHue =
+      ((Math.atan2(bestLightBucket.lightSinSum, bestLightBucket.lightCosSum) *
+        180) /
+        Math.PI +
+        360) %
+      360;
+    const rawLightSat =
+      bestLightBucket.lightSatSum / bestLightBucket.lightWeight;
+    const rawLightL =
+      bestLightBucket.lightLightSum / bestLightBucket.lightWeight;
+    const lightSat = Math.max(0.68, Math.min(0.95, rawLightSat * 1.15));
+    let lightMinL = 0.68;
+    let lightMaxL = 0.77;
+    if (lightHue >= 215 && lightHue <= 285) {
+      lightMinL = 0.72;
+      lightMaxL = 0.8;
+    } else if (lightHue >= 42 && lightHue <= 195) {
+      lightMinL = 0.64;
+      lightMaxL = 0.74;
+    }
+    const lightL = Math.max(
+      lightMinL,
+      Math.min(lightMaxL, 0.42 + rawLightL * 0.45),
+    );
+    const [lr, lg, lb] = hslToRgb(lightHue, lightSat, lightL);
+
+    return `light-dark(rgb(${lr}, ${lg}, ${lb}), rgb(${dr}, ${dg}, ${db}))`;
+  }
+
+  function setCachedColor(key, value) {
+    if (colorCache.size >= MAX_COLOR_CACHE) {
+      const oldestKey = colorCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        colorCache.delete(oldestKey);
+      }
+    }
+    colorCache.set(key, value);
+  }
+
+  function getSampleContext() {
+    if (sampleCtx) {
+      return sampleCtx;
+    }
+    try {
+      sampleCanvas = document.createElementNS(XHTML_NS, "canvas");
+      sampleCanvas.width = SAMPLE_SIZE;
+      sampleCanvas.height = SAMPLE_SIZE;
+      sampleCtx = sampleCanvas.getContext("2d", { willReadFrequently: true });
+    } catch (e) {
+      sampleCtx = null;
+    }
+    return sampleCtx;
+  }
+
+  function extractFaviconMainColor(favicon, cacheKey, row) {
+    if (!favicon || !cacheKey) {
+      return null;
+    }
+    if (colorCache.has(cacheKey)) {
+      return colorCache.get(cacheKey);
+    }
+    const resolvedSrc = favicon.src || cacheKey;
+    const staleRecycled = Boolean(
+      favicon.currentSrc && favicon.currentSrc !== resolvedSrc,
+    );
+    if (
+      staleRecycled ||
+      !favicon.complete ||
+      favicon.naturalWidth === 0 ||
+      favicon.naturalHeight === 0
+    ) {
+      if (favicon._arcPendingColorSrc !== cacheKey) {
+        favicon._arcPendingColorSrc = cacheKey;
+        favicon.addEventListener(
+          "load",
+          () => {
+            if (destroyed || favicon._arcPendingColorSrc !== cacheKey) {
+              return;
+            }
+            delete favicon._arcPendingColorSrc;
+            syncRow(row);
+          },
+          { once: true },
+        );
+      }
+      return null;
+    }
+    const ctx = getSampleContext();
+    if (!ctx) {
+      return null;
+    }
+    try {
+      ctx.clearRect(0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
+      ctx.drawImage(favicon, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
+      const imageData = ctx.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
+      const color = extractVividColorPairFromPixels(imageData.data);
+      setCachedColor(cacheKey, color);
+      return color;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function isHelperNode(node) {
+    if (!node || node.nodeType !== 1) {
+      return false;
+    }
+    const cl = node.classList;
+    return Boolean(
+      cl &&
+        (cl.contains(BG_CLASS) ||
+          cl.contains(SHEEN_CLASS) ||
+          cl.contains(GLOW_CLASS) ||
+          cl.contains(RING_CLASS)),
+    );
+  }
+
+  function clearRowColor(row) {
+    if (!row) {
+      return;
+    }
+    if (row.hasAttribute(ATTR_HAS_COLOR)) {
+      row.removeAttribute(ATTR_HAS_COLOR);
+    }
+    if (row._arcUrlbarColor !== undefined) {
+      row.style.removeProperty(VAR_ROW_COLOR);
+      delete row._arcUrlbarColor;
+    }
+  }
+
+  function clearRow(row, removeNodes) {
+    if (!row) {
+      return;
+    }
+    if (row.hasAttribute(ATTR_HAS_ICON)) {
+      row.removeAttribute(ATTR_HAS_ICON);
+    }
+    if (row._arcUrlbarIcon !== undefined) {
+      row.style.removeProperty(VAR_ROW_ICON);
+      delete row._arcUrlbarIcon;
+    }
+    clearRowColor(row);
+    if (removeNodes) {
+      row.querySelector(`:scope > .${BG_CLASS}`)?.remove();
+      row.querySelector(`:scope > .${GLOW_CLASS}`)?.remove();
+    }
+  }
+
+  function ensureRowHosts(row, wantGlow) {
+    let bg = row.querySelector(`:scope > .${BG_CLASS}`);
+    if (!bg) {
+      bg = document.createElementNS(XHTML_NS, "span");
+      bg.className = BG_CLASS;
+      bg.setAttribute("aria-hidden", "true");
+      const sheen = document.createElementNS(XHTML_NS, "span");
+      sheen.className = SHEEN_CLASS;
+      sheen.setAttribute("aria-hidden", "true");
+      bg.appendChild(sheen);
+      row.prepend(bg);
+    } else if (!bg.querySelector(`:scope > .${SHEEN_CLASS}`)) {
+      const sheen = document.createElementNS(XHTML_NS, "span");
+      sheen.className = SHEEN_CLASS;
+      sheen.setAttribute("aria-hidden", "true");
+      bg.appendChild(sheen);
+    }
+    let glow = row.querySelector(`:scope > .${GLOW_CLASS}`);
+    if (wantGlow) {
+      if (!glow) {
+        glow = document.createElementNS(XHTML_NS, "span");
+        glow.className = GLOW_CLASS;
+        glow.setAttribute("aria-hidden", "true");
+        const ring = document.createElementNS(XHTML_NS, "span");
+        ring.className = RING_CLASS;
+        ring.setAttribute("aria-hidden", "true");
+        glow.appendChild(ring);
+        if (bg.parentNode === row) {
+          bg.after(glow);
+        } else {
+          row.prepend(glow);
+        }
+      }
+    } else if (glow) {
+      glow.remove();
+    }
+  }
+
+  function syncRow(row) {
+    if (!row || !row.classList?.contains("urlbarView-row")) {
+      return;
+    }
+    const favicon = row.querySelector(".urlbarView-favicon");
+    const rawSrc = favicon?.getAttribute("src") || favicon?.currentSrc || "";
+    const cssUrl = toCssIconUrl(rawSrc);
+
+    ensureRowHosts(row, Boolean(bgMode === 0 && cssUrl && glowMode > 0));
+
+    if (cssUrl) {
+      if (row._arcUrlbarIcon !== cssUrl) {
+        row._arcUrlbarIcon = cssUrl;
+        row.style.setProperty(VAR_ROW_ICON, cssUrl);
+      }
+      if (row.getAttribute(ATTR_HAS_ICON) !== "true") {
+        row.setAttribute(ATTR_HAS_ICON, "true");
+      }
+      if (bgMode === 1) {
+        const mainColor = extractFaviconMainColor(favicon, rawSrc.trim(), row);
+        if (mainColor) {
+          if (row._arcUrlbarColor !== mainColor) {
+            row._arcUrlbarColor = mainColor;
+            row.style.setProperty(VAR_ROW_COLOR, mainColor);
+          }
+          if (row.getAttribute(ATTR_HAS_COLOR) !== "true") {
+            row.setAttribute(ATTR_HAS_COLOR, "true");
+          }
+        } else {
+          clearRowColor(row);
+        }
+      } else {
+        clearRowColor(row);
+      }
+    } else {
+      if (row.hasAttribute(ATTR_HAS_ICON)) {
+        row.removeAttribute(ATTR_HAS_ICON);
+      }
+      if (row._arcUrlbarIcon !== undefined) {
+        row.style.removeProperty(VAR_ROW_ICON);
+        delete row._arcUrlbarIcon;
+      }
+      clearRowColor(row);
+    }
+  }
+
+  function syncAllRows() {
+    syncScheduled = false;
+    if (destroyed || !resultsEl) {
+      return;
+    }
+    const rows = resultsEl.querySelectorAll(":scope > .urlbarView-row");
+    for (const row of rows) {
+      syncRow(row);
+    }
+  }
+
+  function scheduleSync() {
+    if (destroyed || syncScheduled) {
+      return;
+    }
+    syncScheduled = true;
+    Promise.resolve().then(syncAllRows);
+  }
+
+  function disconnectObserver() {
+    if (resultsObserver) {
+      resultsObserver.disconnect();
+      resultsObserver = null;
+    }
+  }
+
+  function cleanupAllRows() {
+    if (!resultsEl) {
+      return;
+    }
+    resultsEl.removeAttribute(ATTR_GLOW_MODE);
+    resultsEl.style.removeProperty(VAR_BG_OPACITY);
+    resultsEl.style.removeProperty(VAR_GLOW_OPACITY);
+    resultsEl.style.removeProperty(VAR_GLOW_SPREAD);
+    for (const row of resultsEl.querySelectorAll(":scope > .urlbarView-row")) {
+      clearRow(row, true);
+    }
+  }
+
+  function ensureObserver() {
+    if (destroyed || !resultsEl || resultsObserver) {
+      return;
+    }
+    resultsObserver = new MutationObserver((records) => {
+      if (destroyed) {
+        return;
+      }
+      for (const rec of records) {
+        if (rec.type === "childList") {
+          const allHelpers =
+            Array.from(rec.addedNodes).every(isHelperNode) &&
+            Array.from(rec.removedNodes).every(isHelperNode);
+          if (allHelpers) {
+            continue;
+          }
+          scheduleSync();
+          return;
+        }
+        if (rec.type === "attributes" && !isHelperNode(rec.target)) {
+          scheduleSync();
+          return;
+        }
+      }
+    });
+    resultsObserver.observe(resultsEl, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["src", "selected"],
+    });
+  }
+
+  function refreshAll() {
+    if (destroyed) {
+      return;
+    }
+    bgMode = readBgMode();
+    bgOpacity = readNumber(BG_OPACITY_PREF, DEFAULT_BG_OPACITY, 0, 1);
+    glowMode = readIntRange(GLOW_MODE_PREF, DEFAULT_GLOW_MODE, 0, MAX_GLOW_MODE);
+    glowOpacity = readNumber(GLOW_OPACITY_PREF, DEFAULT_GLOW_OPACITY, 0, 1);
+    glowSpread = readNumber(GLOW_SPREAD_PREF, DEFAULT_GLOW_SPREAD, 0, 2);
+
+    const root = document.documentElement;
+    if (root) {
+      root.setAttribute(ATTR_ROOT_BG_MODE, String(bgMode));
+      root.removeAttribute("arc-urlbar-essential-bg");
+    }
+
+    if (!resultsEl) {
+      resultsEl = document.getElementById("urlbar-results");
+    }
+    if (!resultsEl) {
+      return;
+    }
+
+    if (bgMode === 0) {
+      resultsEl.style.setProperty(VAR_BG_OPACITY, String(bgOpacity));
+      resultsEl.style.setProperty(VAR_GLOW_OPACITY, String(glowOpacity));
+      resultsEl.style.setProperty(VAR_GLOW_SPREAD, String(glowSpread));
+      if (glowMode > 0) {
+        resultsEl.setAttribute(ATTR_GLOW_MODE, String(glowMode));
+      } else {
+        resultsEl.removeAttribute(ATTR_GLOW_MODE);
+      }
+    } else {
+      resultsEl.removeAttribute(ATTR_GLOW_MODE);
+      resultsEl.style.removeProperty(VAR_BG_OPACITY);
+      resultsEl.style.removeProperty(VAR_GLOW_OPACITY);
+      resultsEl.style.removeProperty(VAR_GLOW_SPREAD);
+    }
+
+    ensureObserver();
+    syncAllRows();
+  }
+
+  const prefObserver = {
+    observe(_subject, topic, data) {
+      if (destroyed || topic !== "nsPref:changed") {
+        return;
+      }
+      if (OBSERVED_PREFS.includes(data)) {
+        refreshAll();
+      }
+    },
+  };
+
+  function cleanup() {
+    if (destroyed) {
+      return;
+    }
+    destroyed = true;
+    if (retryTimer !== null) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    disconnectObserver();
+    cleanupAllRows();
+    colorCache.clear();
+    sampleCanvas = null;
+    sampleCtx = null;
+    try {
+      document.documentElement?.removeAttribute(ATTR_ROOT_BG_MODE);
+      document.documentElement?.removeAttribute("arc-urlbar-essential-bg");
+    } catch (e) {}
+    if (initialized) {
+      for (const pref of OBSERVED_PREFS) {
+        try {
+          Services.prefs.removeObserver(pref, prefObserver);
+        } catch (e) {}
+      }
+    }
+  }
+
+  function init() {
+    if (destroyed || initialized) {
+      return;
+    }
+    if (
+      document.documentElement?.getAttribute("windowtype") !==
+      "navigator:browser"
+    ) {
+      return;
+    }
+    resultsEl = document.getElementById("urlbar-results");
+    if (!resultsEl) {
+      if (retryCount < 20) {
+        retryCount += 1;
+        retryTimer = setTimeout(init, 250);
+      }
+      return;
+    }
+    initialized = true;
+    for (const pref of OBSERVED_PREFS) {
+      try {
+        Services.prefs.addObserver(pref, prefObserver);
+      } catch (e) {}
+    }
+    refreshAll();
+  }
+
+  window.addEventListener("unload", cleanup, { once: true });
+  if (document.readyState === "complete") {
+    init();
+  } else {
+    window.addEventListener("load", init, { once: true });
+  }
+})();
