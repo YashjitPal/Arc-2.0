@@ -4805,3 +4805,199 @@
     window.addEventListener("load", init, { once: true });
   }
 })();
+
+/* ==========================================================================
+   MODULE 12: Arc Menu Button Placement in Multiple Toolbar Mode
+   --------------------------------------------------------------------------
+   In Multiple Toolbar Mode (:root:not([zen-single-toolbar="true"])), places
+   #PanelUI-button (the Arc application menu button) directly on the left
+   side of #zen-toggle-compact-mode inside #zen-sidebar-top-buttons so it
+   stays anchored next to the compact mode toggle in both normal and compact
+   states, while deferring to Zen in Single Toolbar Mode and restoring to
+   #nav-bar during Customize Toolbar mode.
+   ========================================================================== */
+(function () {
+  let destroyed = false;
+  let initialized = false;
+  let retryCount = 0;
+  let retryTimer = null;
+  let syncScheduled = false;
+  let movedByArc = false;
+  let rootObserver = null;
+  let navBarObserver = null;
+  let topTargetObserver = null;
+
+  function syncPlacement() {
+    syncScheduled = false;
+    if (destroyed) {
+      return;
+    }
+    const root = document.documentElement;
+    const panelUI = document.getElementById("PanelUI-button");
+    const navBar = document.getElementById("nav-bar");
+    const topTarget = document.getElementById(
+      "zen-sidebar-top-buttons-customization-target",
+    );
+    if (!root || !panelUI || !navBar || !topTarget) {
+      return;
+    }
+
+    // Single Toolbar Mode is already managed by ZenVerticalTabsManager
+    if (root.hasAttribute("zen-single-toolbar")) {
+      movedByArc = false;
+      return;
+    }
+
+    // Restore to #nav-bar while Customize Toolbar is open so CustomizableUI
+    // does not encounter a non-removable item inside top-buttons
+    if (root.hasAttribute("customizing")) {
+      if (movedByArc && panelUI.parentElement !== navBar) {
+        const overflowBtn = document.getElementById("nav-bar-overflow-button");
+        if (overflowBtn && overflowBtn.parentElement === navBar) {
+          navBar.insertBefore(panelUI, overflowBtn);
+        } else {
+          navBar.appendChild(panelUI);
+        }
+        panelUI.removeAttribute("overflows");
+        movedByArc = false;
+      }
+      return;
+    }
+
+    const compactBtn = document.getElementById("zen-toggle-compact-mode");
+    let desiredParent = topTarget;
+    let desiredNext = topTarget.firstElementChild;
+
+    if (compactBtn && topTarget.contains(compactBtn)) {
+      desiredParent = compactBtn.parentElement;
+      desiredNext = compactBtn;
+    } else if (compactBtn && navBar.contains(compactBtn)) {
+      desiredParent = compactBtn.parentElement;
+      desiredNext = compactBtn;
+    }
+
+    const alreadyPlaced =
+      desiredNext === panelUI
+        ? panelUI.parentElement === desiredParent
+        : panelUI.parentElement === desiredParent &&
+          panelUI.nextElementSibling === desiredNext;
+
+    if (!alreadyPlaced) {
+      if (desiredNext && desiredNext.parentElement === desiredParent) {
+        desiredParent.insertBefore(panelUI, desiredNext);
+      } else {
+        desiredParent.prepend(panelUI);
+      }
+    }
+    if (panelUI.getAttribute("overflows") !== "false") {
+      panelUI.setAttribute("overflows", "false");
+    }
+    movedByArc = true;
+  }
+
+  function scheduleSync() {
+    if (destroyed || syncScheduled) {
+      return;
+    }
+    syncScheduled = true;
+    Promise.resolve().then(syncPlacement);
+  }
+
+  const cuiListener = {
+    onWidgetAdded: scheduleSync,
+    onWidgetMoved: scheduleSync,
+    onWidgetRemoved: scheduleSync,
+    onAreaNodeRegistered: scheduleSync,
+    onCustomizeStart: scheduleSync,
+    onCustomizeEnd: scheduleSync,
+  };
+
+  function cleanup() {
+    if (destroyed) {
+      return;
+    }
+    destroyed = true;
+    if (retryTimer !== null) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    if (rootObserver) {
+      rootObserver.disconnect();
+      rootObserver = null;
+    }
+    if (navBarObserver) {
+      navBarObserver.disconnect();
+      navBarObserver = null;
+    }
+    if (topTargetObserver) {
+      topTargetObserver.disconnect();
+      topTargetObserver = null;
+    }
+    if (initialized) {
+      window.removeEventListener("ZenCompactMode:LayoutUpdate", scheduleSync);
+      window.removeEventListener("aftercustomization", scheduleSync);
+      try {
+        window.CustomizableUI?.removeListener?.(cuiListener);
+      } catch (e) {}
+    }
+  }
+
+  function init() {
+    if (destroyed || initialized) {
+      return;
+    }
+    if (
+      document.documentElement?.getAttribute("windowtype") !==
+      "navigator:browser"
+    ) {
+      return;
+    }
+    const panelUI = document.getElementById("PanelUI-button");
+    const navBar = document.getElementById("nav-bar");
+    const topTarget = document.getElementById(
+      "zen-sidebar-top-buttons-customization-target",
+    );
+    if (!panelUI || !navBar || !topTarget) {
+      if (retryCount < 20) {
+        retryCount += 1;
+        retryTimer = setTimeout(init, 250);
+      }
+      return;
+    }
+
+    initialized = true;
+
+    rootObserver = new MutationObserver(scheduleSync);
+    rootObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: [
+        "zen-single-toolbar",
+        "zen-compact-mode",
+        "zen-sidebar-expanded",
+        "zen-right-side",
+        "customizing",
+      ],
+    });
+
+    navBarObserver = new MutationObserver(scheduleSync);
+    navBarObserver.observe(navBar, { childList: true });
+
+    topTargetObserver = new MutationObserver(scheduleSync);
+    topTargetObserver.observe(topTarget, { childList: true });
+
+    window.addEventListener("ZenCompactMode:LayoutUpdate", scheduleSync);
+    window.addEventListener("aftercustomization", scheduleSync);
+    try {
+      window.CustomizableUI?.addListener?.(cuiListener);
+    } catch (e) {}
+
+    syncPlacement();
+  }
+
+  window.addEventListener("unload", cleanup, { once: true });
+  if (document.readyState === "complete") {
+    init();
+  } else {
+    window.addEventListener("load", init, { once: true });
+  }
+})();

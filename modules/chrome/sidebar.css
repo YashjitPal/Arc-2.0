@@ -145,6 +145,43 @@
         }
       }
     }
+
+    /* Multiple Toolbar Mode with top toolbar visible: match the compact sidebar's
+       top gap below the URL bar to the 3px gap above the URL bar */
+    @media (not (-moz-pref("zen.view.compact.hide-toolbar"))) {
+      &:not([zen-single-toolbar="true"], [zen-has-bookmarks])
+        #navigator-toolbox:not([animate="true"]) {
+        top: calc(var(--zen-toolbar-height, 38px) + 1px) !important;
+        height: calc(
+          100% - var(--zen-toolbar-height, 38px) - 1px -
+            var(--arc-compact-sidebar-gap, 8px)
+        ) !important;
+        margin-top: 0 !important;
+      }
+
+      &:not([zen-single-toolbar="true"])[zen-has-bookmarks]
+        #navigator-toolbox:not([animate="true"]) {
+        top: calc(var(--zen-toolbar-height-with-bookmarks) + 3px) !important;
+        height: calc(
+          100% - var(--zen-toolbar-height-with-bookmarks) - 3px -
+            var(--arc-compact-sidebar-gap, 8px)
+        ) !important;
+        margin-top: 0 !important;
+      }
+    }
+  }
+}
+
+/* Keep the Arc menu button aligned on the left side of the compact mode button in Multiple Toolbar Mode */
+:root:not([zen-single-toolbar="true"], [customizing]) #zen-sidebar-top-buttons {
+  & #PanelUI-button {
+    order: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+  }
+
+  & #PanelUI-menu-button {
+    padding: 0 var(--toolbarbutton-outer-padding, 2px) !important;
   }
 }
 
