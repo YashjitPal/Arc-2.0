@@ -1264,7 +1264,7 @@
     --_arc-ub-radius: min(var(--arc-border-radius, 12px), 21px);
     --_arc-ub-bleed: 32px;
     --_arc-ub-glow-rim: 1.25px;
-    --_arc-ub-spread: var(--arc-urlbar-glow-spread, 1);
+    --_arc-ub-spread: var(--arc-urlbar-glow-spread, 0.75);
 
     overflow: visible !important;
     z-index: auto !important;
@@ -1585,7 +1585,7 @@
     }
 
     &:is([selected], :hover) > .arc-urlbar-glow {
-      opacity: var(--arc-urlbar-glow-opacity, 0.5) !important;
+      opacity: var(--arc-urlbar-glow-opacity, 1) !important;
       transform: scale(1) !important;
     }
 

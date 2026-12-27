@@ -5014,9 +5014,9 @@
             darkest vivid in dark mode)
          2: Theme color (var(--zen-primary-color))
      - `arc-urlbar-suggestion-bg-opacity`     (0-1 string, default 0.75; mode 0 only)
-     - `arc-urlbar-suggestion-glow`           (0-6 dropdown, default 1; mode 0 only)
-     - `arc-urlbar-suggestion-glow-opacity`   (0-1 string, default 0.5; mode 0 only)
-     - `arc-urlbar-suggestion-glow-spread`    (0-2 string, default 1; mode 0 only)
+     - `arc-urlbar-suggestion-glow`           (0-6 dropdown, default 6; mode 0 only)
+     - `arc-urlbar-suggestion-glow-opacity`   (0-1 string, default 1; mode 0 only)
+     - `arc-urlbar-suggestion-glow-spread`    (0-2 string, default 0.75; mode 0 only)
    ========================================================================== */
 (function () {
   "use strict";
@@ -5054,9 +5054,9 @@
   const DEFAULT_BG_MODE = 0;
   const MAX_BG_MODE = 2;
   const DEFAULT_BG_OPACITY = 0.75;
-  const DEFAULT_GLOW_MODE = 1;
-  const DEFAULT_GLOW_OPACITY = 0.5;
-  const DEFAULT_GLOW_SPREAD = 1;
+  const DEFAULT_GLOW_MODE = 6;
+  const DEFAULT_GLOW_OPACITY = 1;
+  const DEFAULT_GLOW_SPREAD = 0.75;
   const MAX_GLOW_MODE = 6;
   const SAMPLE_SIZE = 24;
   const MAX_COLOR_CACHE = 256;
