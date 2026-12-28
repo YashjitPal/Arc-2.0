@@ -90,6 +90,23 @@
     "defaultValue": true
   },
   {
+    "type": "dropdown",
+    "value": "number",
+    "property": "arc-panelui-button-placement",
+    "label": "Placement of Application Panel Menu (*Arc Button*) (~Multiple Toolbar Mode~).",
+    "defaultValue": 0,
+    "options": [
+      {
+        "label": "Left",
+        "value": 0
+      },
+      {
+        "label": "Right",
+        "value": 1
+      }
+    ]
+  },
+  {
     "type": "checkbox",
     "property": "arc-menu-animations",
     "label": "Disable *Menu Animations*."

@@ -4809,14 +4809,22 @@
 /* ==========================================================================
    MODULE 12: Arc Menu Button Placement in Multiple Toolbar Mode
    --------------------------------------------------------------------------
-   In Multiple Toolbar Mode (:root:not([zen-single-toolbar="true"])), places
-   #PanelUI-button (the Arc application menu button) directly on the left
-   side of #zen-toggle-compact-mode inside #zen-sidebar-top-buttons so it
-   stays anchored next to the compact mode toggle in both normal and compact
-   states, while deferring to Zen in Single Toolbar Mode and restoring to
-   #nav-bar during Customize Toolbar mode.
+   In Multiple Toolbar Mode (:root:not([zen-single-toolbar="true"])), controls
+   placement of #PanelUI-button (the Arc application menu button) via
+   `arc-panelui-button-placement`:
+     - 0 ("Left", default): directly on the left side of
+       #zen-toggle-compact-mode inside #zen-sidebar-top-buttons so it stays
+       anchored next to the compact mode toggle in both normal and compact
+       states.
+     - 1 ("Right"): restores #PanelUI-button to its native right-side position
+       inside #nav-bar (before window controls / post-tabs spacer).
+   Defers to Zen in Single Toolbar Mode and restores to #nav-bar during
+   Customize Toolbar mode.
    ========================================================================== */
 (function () {
+  const PLACEMENT_PREF = "arc-panelui-button-placement";
+  const DEFAULT_PLACEMENT = "left";
+
   let destroyed = false;
   let initialized = false;
   let retryCount = 0;
@@ -4826,6 +4834,72 @@
   let rootObserver = null;
   let navBarObserver = null;
   let topTargetObserver = null;
+
+  function readPlacement() {
+    try {
+      const type = Services.prefs.getPrefType(PLACEMENT_PREF);
+      if (type === Services.prefs.PREF_INT) {
+        return Services.prefs.getIntPref(PLACEMENT_PREF, 0) === 1
+          ? "right"
+          : "left";
+      }
+      if (type === Services.prefs.PREF_STRING) {
+        const s = Services.prefs.getStringPref(PLACEMENT_PREF, "")
+          .trim()
+          .toLowerCase();
+        if (s === "right" || s === "1") {
+          return "right";
+        }
+        if (s === "left" || s === "0") {
+          return "left";
+        }
+      }
+    } catch (e) {}
+    return DEFAULT_PLACEMENT;
+  }
+
+  function restoreToNavBar(panelUI, navBar) {
+    const postSpacer = navBar.querySelector(
+      ':scope > .titlebar-spacer[type="post-tabs"]',
+    );
+    const privateIndicator = navBar.querySelector(
+      ":scope > .private-browsing-indicator-with-label, :scope > .private-browsing-indicator-button",
+    );
+    const windowControls = navBar.querySelector(
+      ":scope > .titlebar-buttonbox-container",
+    );
+    const overflowBtn = document.getElementById("nav-bar-overflow-button");
+
+    let anchor = null;
+    if (postSpacer && postSpacer.parentElement === navBar) {
+      anchor = postSpacer;
+    } else if (privateIndicator && privateIndicator.parentElement === navBar) {
+      anchor = privateIndicator;
+    } else if (windowControls && windowControls.parentElement === navBar) {
+      anchor = windowControls;
+    }
+
+    if (anchor) {
+      if (
+        panelUI.parentElement !== navBar ||
+        panelUI.nextElementSibling !== anchor
+      ) {
+        navBar.insertBefore(panelUI, anchor);
+      }
+    } else if (overflowBtn && overflowBtn.parentElement === navBar) {
+      if (
+        panelUI.parentElement !== navBar ||
+        overflowBtn.nextElementSibling !== panelUI
+      ) {
+        navBar.insertBefore(panelUI, overflowBtn.nextElementSibling);
+      }
+    } else if (panelUI.parentElement !== navBar) {
+      navBar.appendChild(panelUI);
+    }
+
+    panelUI.removeAttribute("overflows");
+    movedByArc = false;
+  }
 
   function syncPlacement() {
     syncScheduled = false;
@@ -4852,14 +4926,20 @@
     // does not encounter a non-removable item inside top-buttons
     if (root.hasAttribute("customizing")) {
       if (movedByArc && panelUI.parentElement !== navBar) {
-        const overflowBtn = document.getElementById("nav-bar-overflow-button");
-        if (overflowBtn && overflowBtn.parentElement === navBar) {
-          navBar.insertBefore(panelUI, overflowBtn);
-        } else {
-          navBar.appendChild(panelUI);
-        }
-        panelUI.removeAttribute("overflows");
-        movedByArc = false;
+        restoreToNavBar(panelUI, navBar);
+      }
+      return;
+    }
+
+    // Right placement: keep/restore #PanelUI-button in its native #nav-bar slot
+    if (readPlacement() === "right") {
+      const topButtons = document.getElementById("zen-sidebar-top-buttons");
+      if (
+        movedByArc ||
+        topTarget.contains(panelUI) ||
+        topButtons?.contains(panelUI)
+      ) {
+        restoreToNavBar(panelUI, navBar);
       }
       return;
     }
@@ -4903,6 +4983,17 @@
     Promise.resolve().then(syncPlacement);
   }
 
+  const prefObserver = {
+    observe(_subject, topic, data) {
+      if (destroyed || topic !== "nsPref:changed") {
+        return;
+      }
+      if (data === PLACEMENT_PREF) {
+        scheduleSync();
+      }
+    },
+  };
+
   const cuiListener = {
     onWidgetAdded: scheduleSync,
     onWidgetMoved: scheduleSync,
@@ -4934,6 +5025,9 @@
       topTargetObserver = null;
     }
     if (initialized) {
+      try {
+        Services.prefs.removeObserver(PLACEMENT_PREF, prefObserver);
+      } catch (e) {}
       window.removeEventListener("ZenCompactMode:LayoutUpdate", scheduleSync);
       window.removeEventListener("aftercustomization", scheduleSync);
       try {
@@ -4966,6 +5060,10 @@
     }
 
     initialized = true;
+
+    try {
+      Services.prefs.addObserver(PLACEMENT_PREF, prefObserver);
+    } catch (e) {}
 
     rootObserver = new MutationObserver(scheduleSync);
     rootObserver.observe(document.documentElement, {
