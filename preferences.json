@@ -204,6 +204,12 @@
     "defaultValue": false
   },
   {
+    "property": "mod.arc.dockbookmarks",
+    "label": "Enable *Dock Bookmark Bar* (~icon-only, magnifies on hover, single toolbar mode~)",
+    "type": "checkbox",
+    "defaultValue": false
+  },
+  {
     "type": "checkbox",
     "property": "arc-disable-floating-statusbar",
     "label": "Disable Status Bar (~URL info that appears on bottom left of web-view when you hover on a link~)."

@@ -1,0 +1,160 @@
+/* Dock Bookmark Bar - opt-in, single toolbar only */
+@media -moz-pref("mod.arc.dockbookmarks") {
+  :root[zen-single-toolbar="true"] {
+
+      /* ---------- Tweak from here ---------- */
+      --dock-accent: var(--zen-primary-color, #7aa2ff);
+      --dock-icon: 18px;          /* resting icon size */
+      --dock-gap: 4px;            /* space between icons */
+      --dock-scale-0: 1.35;       /* hovered icon */
+      --dock-scale-1: 1.16;       /* neighbours +-1 */
+      --dock-scale-2: 1.05;       /* neighbours +-2 */
+      --dock-spring: cubic-bezier(0.25, 1.2, 0.4, 1);
+
+      #TabsToolbar-customization-target {
+          margin-top: 60px !important;
+          scrollbar-width: none !important;
+      }
+
+      #TabsToolbar-customization-target,
+      #PersonalToolbar,
+      #personal-bookmarks,
+      #PlacesToolbar,
+      #PlacesToolbarItems {
+          overflow: visible !important;
+          contain: none !important;
+      }
+
+      #personal-bookmarks {
+          display: flex !important;
+          justify-content: center !important;
+          align-items: center !important;
+          flex: 1 !important;
+          width: 100% !important;
+          padding: 0 !important;
+          position: relative !important;
+          z-index: 100 !important;
+      }
+
+      /* ---------- Container: transparent row, no extra margins ---------- */
+      #PlacesToolbarItems {
+          display: flex !important;
+          align-items: center !important;
+          justify-content: center !important;
+          flex: 0 0 auto !important;
+          width: fit-content !important;
+          max-width: 95% !important;
+          margin: 0 auto !important;
+          padding: 0 !important;
+          gap: var(--dock-gap) !important;
+
+          background: none !important;
+          border: none !important;
+          box-shadow: none !important;
+          backdrop-filter: none !important;
+          border-radius: 0 !important;
+      }
+
+      /* ---------- Items: static boxes, only the icon animates ---------- */
+      #PlacesToolbarItems > .bookmark-item {
+          flex-shrink: 0 !important;
+          margin: 0 !important;
+          padding: 6px !important;
+          background: transparent !important;
+          border: none !important;
+          box-shadow: none !important;
+          border-radius: 8px !important;
+          position: relative !important;
+      }
+
+      #PlacesToolbarItems > .bookmark-item .toolbarbutton-icon {
+          width: var(--dock-icon) !important;
+          height: var(--dock-icon) !important;
+          display: block !important;
+          border-radius: 4px !important;
+          opacity: 0.7 !important;
+          transform: scale(1) !important;
+          transform-origin: center center !important;
+          will-change: transform !important;
+          transition:
+              transform 0.28s var(--dock-spring),
+              opacity 0.2s ease !important;
+      }
+
+      /* small dot under the hovered icon (sits inside the item) */
+      #PlacesToolbarItems > .bookmark-item::after {
+          content: "" !important;
+          position: absolute !important;
+          left: 50% !important;
+          bottom: 1px !important;
+          width: 3px !important;
+          height: 3px !important;
+          margin-left: -1.5px !important;
+          border-radius: 50% !important;
+          background: var(--dock-accent) !important;
+          opacity: 0 !important;
+          transform: scale(0) !important;
+          transition: opacity 0.2s ease, transform 0.25s var(--dock-spring) !important;
+          pointer-events: none !important;
+      }
+
+      /* ---------- Magnification (scale only, no lift) ---------- */
+
+      /* hovered */
+      #PlacesToolbarItems > .bookmark-item:hover { z-index: 5 !important; }
+      #PlacesToolbarItems > .bookmark-item:hover .toolbarbutton-icon {
+          transform: scale(var(--dock-scale-0)) !important;
+          opacity: 1 !important;
+      }
+      #PlacesToolbarItems > .bookmark-item:hover::after {
+          opacity: 1 !important;
+          transform: scale(1) !important;
+      }
+
+      /* neighbours +-1 */
+      #PlacesToolbarItems > .bookmark-item:hover + .bookmark-item .toolbarbutton-icon,
+      #PlacesToolbarItems > .bookmark-item:has(+ .bookmark-item:hover) .toolbarbutton-icon {
+          transform: scale(var(--dock-scale-1)) !important;
+          opacity: 0.9 !important;
+      }
+
+      /* neighbours +-2 */
+      #PlacesToolbarItems > .bookmark-item:hover + .bookmark-item + .bookmark-item .toolbarbutton-icon,
+      #PlacesToolbarItems > .bookmark-item:has(+ .bookmark-item + .bookmark-item:hover) .toolbarbutton-icon {
+          transform: scale(var(--dock-scale-2)) !important;
+          opacity: 0.8 !important;
+      }
+
+      /* click */
+      #PlacesToolbarItems > .bookmark-item:active .toolbarbutton-icon {
+          transform: scale(1.2) !important;
+          transition-duration: 0.08s !important;
+      }
+
+      /* ---------- Kill default hover/selection backgrounds ---------- */
+      #PlacesToolbarItems > .bookmark-item:hover,
+      #PlacesToolbarItems > .bookmark-item[open],
+      #PlacesToolbarItems > .bookmark-item:hover:active {
+          background: transparent !important;
+          box-shadow: none !important;
+          outline: none !important;
+      }
+
+      /* ---------- Hide the clutter ---------- */
+      #personal-bookmarks .bookmark-item > .toolbarbutton-text {
+          display: none !important;
+      }
+
+      #PlacesToolbar > spacer {
+          display: none !important;
+          visibility: collapse !important;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+          #PlacesToolbarItems > .bookmark-item .toolbarbutton-icon,
+          #PlacesToolbarItems > .bookmark-item::after {
+              transition-duration: 0.01s !important;
+          }
+      }
+  }
+}
